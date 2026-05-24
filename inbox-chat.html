@@ -1,0 +1,1741 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<title>Inbox · Chat View</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script src="https://res.cdn.office.net/teams-js/2.27.0/js/MicrosoftTeams.min.js"></script>
+<style>
+  :root[data-theme="light"]{
+    --bg:#f5f5f5; --panel:#ffffff; --panel-2:#fafafa; --panel-3:#f3f3f3;
+    --border:#e1dfdd; --border-soft:#f0eee9;
+    --text:#242424; --text-strong:#1a1a1a; --muted:#616161;
+    --accent:#5b5fc7; --accent-hover:#4549a1; --accent-light:#eef0fb;
+    --high:#c50f1f; --high-bg:#fdebed;
+    --unread:#0f6cbd;
+    --bubble:#f3f2f1;
+    --search-bg:#f5f5f5; --search-bg-focus:#ffffff;
+    --hover:#f5f5f5;
+    --rail-bg:#4b53bc; --rail-fg:#ffffff;
+    --shadow:0 1px 2px rgba(0,0,0,.06);
+    --highlight:#ffe58a; --highlight-fg:#3b2c00;
+  }
+  :root[data-theme="dark"]{
+    --bg:#1f1f1f; --panel:#292929; --panel-2:#1f1f1f; --panel-3:#242424;
+    --border:#3d3d3d; --border-soft:#2e2e2e;
+    --text:#e6e6e6; --text-strong:#ffffff; --muted:#a6a6a6;
+    --accent:#7f85e0; --accent-hover:#9094e8; --accent-light:#2f315a;
+    --high:#ff99a4; --high-bg:#43232a;
+    --unread:#6cb8ff;
+    --bubble:#333333;
+    --search-bg:#1f1f1f; --search-bg-focus:#141414;
+    --hover:#333333;
+    --rail-bg:#2b2f70; --rail-fg:#ffffff;
+    --shadow:0 1px 2px rgba(0,0,0,.45);
+    --highlight:#ffd24d; --highlight-fg:#1f1500;
+  }
+  *{box-sizing:border-box}
+  html,body{font-family:'Segoe UI Variable','Segoe UI',system-ui,-apple-system,sans-serif}
+  body{margin:0;background:var(--bg);color:var(--text);height:100vh;overflow:hidden;transition:background .2s,color .2s}
+  .app{display:grid;grid-template-columns:64px 280px 300px 1fr;grid-template-rows:100vh;height:100vh;transition:grid-template-columns .2s}
+  .app[data-mode="contacts"]{grid-template-columns:64px 340px 1fr}
+  .app[data-mode="contacts"] .domain-pane{display:none}
+
+  .icon{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+  .icon svg{width:1em;height:1em;fill:currentColor}
+  .icon-20{font-size:20px}
+  .icon-24{font-size:24px}
+  .icon-16{font-size:16px}
+  .icon-14{font-size:14px}
+
+  /* Rail */
+  .rail{background:var(--rail-bg);display:flex;flex-direction:column;align-items:center;padding:14px 0;color:var(--rail-fg);transition:background .2s}
+  .rail .logo{width:36px;height:36px;border-radius:8px;background:#fff;color:#4b53bc;display:grid;place-items:center;margin-bottom:18px}
+  .rail .nav{display:flex;flex-direction:column;gap:8px;flex:1}
+  .rail .nav-btn{background:transparent;border:0;color:var(--rail-fg);cursor:pointer;padding:0;border-radius:6px;width:44px;height:44px;display:grid;place-items:center;position:relative;opacity:.85;transition:background .15s,opacity .15s}
+  .rail .nav-btn:hover{background:rgba(255,255,255,.12);opacity:1}
+  .rail .nav-btn.active{background:rgba(255,255,255,.18);opacity:1}
+  .rail .nav-btn.active::before{content:"";position:absolute;left:-14px;top:10px;bottom:10px;width:3px;background:#fff;border-radius:0 2px 2px 0}
+  .rail .theme-toggle{background:transparent;border:0;color:var(--rail-fg);cursor:pointer;padding:0;border-radius:50%;width:36px;height:36px;display:grid;place-items:center;opacity:.85}
+  .rail .theme-toggle:hover{background:rgba(255,255,255,.12);opacity:1}
+
+  /* Pane shared */
+  .pane{display:flex;flex-direction:column;min-width:0;min-height:0;border-right:1px solid var(--border);background:var(--panel);transition:background .2s,border-color .2s}
+  .pane .head{padding:14px 16px 10px;border-bottom:1px solid var(--border)}
+  .pane .head h2{margin:0 0 10px;font-size:18px;font-weight:600;color:var(--text-strong);display:flex;align-items:center;gap:8px}
+  .refresh-btn{margin-left:auto;background:transparent;border:1px solid transparent;color:var(--muted);cursor:pointer;padding:4px 6px;border-radius:6px;display:inline-flex;align-items:center;transition:all .15s}
+  .refresh-btn:hover{background:var(--hover);color:var(--accent);border-color:var(--border)}
+  .refresh-btn.spinning .icon svg{animation:spin .9s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .refresh-meta{font-size:10px;color:var(--muted);padding:0 16px 4px}
+  .refresh-meta .when{font-weight:600;color:var(--text)}
+  .refresh-meta .hint{display:block;margin-top:1px;opacity:.85}
+  .pane .head .sub{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px}
+  .count-pill{font-size:11px;font-weight:500;background:var(--accent-light);color:var(--accent);padding:2px 8px;border-radius:10px}
+
+  /* Search */
+  .search{display:flex;align-items:center;gap:6px;background:var(--search-bg);border:1px solid transparent;border-radius:6px;padding:6px 10px;transition:background .15s,border-color .15s}
+  .search:focus-within{background:var(--search-bg-focus);border-color:var(--accent)}
+  .search .icon{color:var(--muted)}
+  .search input{border:0;background:transparent;outline:0;flex:1;font-size:13px;font-family:inherit;color:var(--text);min-width:0}
+  .search input::placeholder{color:var(--muted)}
+  .search .clear-btn{background:transparent;border:0;color:var(--muted);cursor:pointer;padding:2px;border-radius:50%;display:none}
+  .search.has-text .clear-btn{display:inline-flex}
+  .search .clear-btn:hover{background:var(--hover);color:var(--text)}
+  .search kbd{font-family:inherit;font-size:10px;background:var(--bg);color:var(--muted);border:1px solid var(--border);border-radius:3px;padding:1px 5px}
+  .search-meta{font-size:11px;color:var(--muted);padding:6px 16px 0;display:none}
+  .search-meta.show{display:block}
+
+  /* Filter pills */
+  .filters{display:flex;gap:6px;padding:10px 12px;border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:thin}
+  .pill{font-size:12px;border:1px solid var(--border);background:transparent;color:var(--text);border-radius:999px;padding:4px 12px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;transition:all .15s}
+  .pill:hover{background:var(--hover)}
+  .pill.active{background:var(--accent-light);border-color:var(--accent);color:var(--accent);font-weight:600}
+
+  /* Lists */
+  .list{flex:1;overflow-y:auto;scrollbar-width:thin}
+  .row{display:flex;gap:10px;padding:10px 14px;cursor:pointer;border-bottom:1px solid var(--border-soft);align-items:flex-start;transition:background .12s}
+  .row:hover{background:var(--hover)}
+  .row.active{background:var(--accent-light)}
+  .avatar{flex-shrink:0;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;font-size:13px;letter-spacing:.5px;position:relative}
+  .avatar.domain{border-radius:10px;font-size:13px}
+  .avatar .presence{position:absolute;bottom:-1px;right:-1px;width:11px;height:11px;border-radius:50%;background:var(--unread);border:2px solid var(--panel)}
+  .row-body{flex:1;min-width:0}
+  .row-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .row-name{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-strong)}
+  .row-time{font-size:11px;color:var(--muted);white-space:nowrap}
+  .row-sub{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;margin-top:1px}
+  .row-meta{display:flex;gap:4px;margin-top:4px;align-items:center;flex-wrap:wrap}
+  .badge{font-size:10px;padding:2px 6px;border-radius:10px;background:var(--accent-light);color:var(--accent);font-weight:600;display:inline-flex;align-items:center;gap:3px;line-height:1.4}
+  .badge.high{background:var(--high-bg);color:var(--high)}
+  .badge.unread{background:var(--unread);color:#fff}
+  .badge.attach{background:var(--border-soft);color:var(--muted)}
+  .badge.muted{background:var(--border-soft);color:var(--muted)}
+
+  /* Pane-2 (senders) breadcrumb */
+  .breadcrumb{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);padding:10px 14px;border-bottom:1px solid var(--border);background:var(--panel-3)}
+  .breadcrumb .back{background:transparent;border:0;color:var(--accent);cursor:pointer;display:inline-flex;align-items:center;gap:4px;padding:2px 4px;border-radius:4px;font-family:inherit;font-size:12px}
+  .breadcrumb .back:hover{background:var(--hover)}
+  .breadcrumb .dom{font-weight:600;color:var(--text-strong)}
+
+  /* Messages pane */
+  .main-head{border-bottom:1px solid var(--border);padding:12px 22px;display:flex;align-items:center;gap:12px}
+  .main-head h3{margin:0;font-size:16px;font-weight:600;color:var(--text-strong)}
+  .main-head .meta{color:var(--muted);font-size:12px;display:flex;align-items:center;gap:6px}
+  .messages{flex:1;overflow-y:auto;padding:18px 22px;background:var(--panel-2);scrollbar-width:thin}
+
+  .empty{display:grid;place-items:center;height:100%;color:var(--muted);font-size:14px;flex-direction:column;gap:12px;text-align:center}
+  .empty .icon{font-size:56px;opacity:.35}
+  .empty .hint{font-size:12px;opacity:.8;max-width:280px}
+
+  .msg{margin-bottom:14px;max-width:820px}
+  .msg-head{display:flex;justify-content:space-between;gap:12px;margin-bottom:4px;font-size:12px;color:var(--muted)}
+  .msg-head .who{font-weight:600;color:var(--text)}
+  .bubble{background:var(--bubble);border-radius:8px;border-top-left-radius:2px;padding:12px 14px;box-shadow:var(--shadow)}
+
+  /* Date divider */
+  .date-divider{position:sticky;top:-18px;background:var(--panel-2);padding:8px 4px 8px;margin:6px 0;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;display:flex;align-items:center;gap:8px;z-index:1}
+  .date-divider::before,.date-divider::after{content:"";flex:1;height:1px;background:var(--border-soft)}
+
+  /* Thread */
+  .thread{margin-bottom:18px;max-width:820px}
+  .thread-head{display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 4px;border-radius:4px;margin-bottom:4px}
+  .thread-head:hover{background:var(--hover)}
+  .thread-head .twirl{width:14px;height:14px;color:var(--muted);transition:transform .15s}
+  .thread.collapsed .twirl{transform:rotate(-90deg)}
+  .thread-subject{font-weight:600;font-size:14px;color:var(--text-strong);flex:1;min-width:0}
+  .thread-count{font-size:11px;color:var(--muted);background:var(--border-soft);padding:2px 8px;border-radius:10px}
+  .thread-meta{font-size:11px;color:var(--muted)}
+  .thread-body{padding-left:22px;border-left:2px solid var(--border-soft);margin-left:8px}
+  .thread.collapsed .thread-body{display:none}
+  .thread.single .thread-head{display:none}
+  .thread.single .thread-body{padding-left:0;border-left:0;margin-left:0}
+
+  /* Message inside thread */
+  .msg-mini{margin-bottom:8px}
+  .msg-mini-head{display:flex;justify-content:space-between;gap:8px;margin-bottom:3px;font-size:11px;color:var(--muted)}
+  .msg-mini-head .who{font-weight:600;color:var(--text)}
+  .msg-mini .bubble{padding:10px 12px}
+  .msg-mini .subject{font-size:13px;margin-bottom:4px}
+  .subject{font-weight:600;font-size:14px;margin-bottom:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--text-strong)}
+  .actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .btn{font-family:inherit;font-size:12px;border:1px solid var(--border);background:transparent;color:var(--text);padding:5px 12px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none;transition:all .12s}
+  .btn:hover{background:var(--hover);border-color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover);color:#fff}
+  .preview{display:none;margin-top:10px;padding:12px;background:var(--panel);border:1px solid var(--border);border-radius:6px;font-size:13px;white-space:pre-wrap;color:var(--text);line-height:1.55;max-height:300px;overflow-y:auto}
+  .preview.open{display:block}
+  .note{font-size:11px;color:var(--muted);margin-top:8px;font-style:italic;border-top:1px dashed var(--border-soft);padding-top:6px}
+
+  mark.hl{background:var(--highlight);color:var(--highlight-fg);padding:0 2px;border-radius:2px;font-weight:600}
+
+  /* Sign-in banner */
+  .signin-banner{display:none;background:linear-gradient(135deg,var(--accent-light),transparent);border:1px solid var(--accent);border-radius:8px;padding:12px 14px;margin:12px 16px;font-size:13px}
+  .signin-banner.show{display:block}
+  .signin-banner .title{font-weight:600;color:var(--text-strong);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+  .signin-banner .code{font-family:'Consolas','Courier New',monospace;font-size:18px;font-weight:700;background:var(--panel);padding:6px 12px;border-radius:4px;border:1px solid var(--border);display:inline-block;letter-spacing:2px;color:var(--accent);margin:6px 0}
+  .signin-banner a{color:var(--accent);font-weight:600}
+  .signin-banner .small{font-size:11px;color:var(--muted);margin-top:4px}
+  .signin-banner.error{background:var(--high-bg);border-color:var(--high)}
+  .signin-banner.error .title{color:var(--high)}
+
+  /* Toast */
+  .toast-container{position:fixed;bottom:16px;right:16px;display:flex;flex-direction:column;gap:8px;z-index:1000}
+  .toast{background:var(--text-strong);color:var(--panel);padding:10px 14px;border-radius:6px;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.2);display:flex;align-items:center;gap:8px;animation:toast-in .2s ease-out;max-width:340px}
+  .toast.success{background:#0e7c41;color:#fff}
+  .toast.error{background:var(--high);color:#fff}
+  @keyframes toast-in{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}
+
+  /* When running inside Microsoft Teams as a personal tab, hide our own rail and
+     use Teams' chrome instead. The grid collapses to: senders | messages. */
+  body.in-teams .rail{display:none}
+  body.in-teams .app{grid-template-columns:280px 300px 1fr}
+  body.in-teams .app[data-mode="contacts"]{grid-template-columns:340px 1fr}
+  body.in-teams{font-size:14px}
+  @media (max-width: 1100px){
+    body.in-teams .app{grid-template-columns:260px 1fr}
+  }
+
+  /* Phase 2/3/4 additions */
+
+  /* Pin star */
+  .pin-btn{background:transparent;border:0;cursor:pointer;color:var(--muted);opacity:.0;padding:2px;border-radius:4px;display:inline-flex;align-items:center;transition:opacity .12s,color .12s;margin-left:auto}
+  .row:hover .pin-btn{opacity:.7}
+  .pin-btn:hover{opacity:1!important;background:var(--hover);color:#bf6f0f}
+  .pin-btn.pinned{opacity:1;color:#d4a017}
+  .row.pinned{box-shadow:inset 3px 0 0 #d4a017}
+
+  /* Multi-select */
+  .row .sel-check{flex-shrink:0;width:18px;height:18px;margin-top:10px;margin-right:-4px;opacity:0;transition:opacity .12s;accent-color:var(--accent);cursor:pointer}
+  .row:hover .sel-check, .row.selected .sel-check{opacity:1}
+  .row.selected{background:var(--accent-light)!important;box-shadow:inset 3px 0 0 var(--accent)}
+
+  /* Bulk-action bar */
+  .bulkbar{display:none;background:var(--accent);color:#fff;padding:8px 14px;font-size:12px;align-items:center;gap:10px}
+  .bulkbar.show{display:flex}
+  .bulkbar .ba-btn{background:rgba(255,255,255,.18);color:#fff;border:0;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:11px;display:inline-flex;align-items:center;gap:4px}
+  .bulkbar .ba-btn:hover{background:rgba(255,255,255,.3)}
+  .bulkbar .ba-spacer{flex:1}
+
+  /* Density */
+  body.density-compact .row{padding:6px 12px}
+  body.density-compact .avatar{width:30px;height:30px;font-size:11px}
+  body.density-compact .row-name{font-size:13px}
+  body.density-compact .row-sub{font-size:11px}
+  body.density-compact .row-meta{margin-top:2px}
+  body.density-compact .badge{font-size:9px;padding:1px 5px}
+  body.density-compact .bubble{padding:8px 12px}
+  body.density-compact .msg{margin-bottom:8px}
+  body.density-compact .thread-body{margin-bottom:6px}
+
+  /* RTL message bubbles (per-message based on language detection) */
+  .bubble.rtl, .preview.rtl{direction:rtl;text-align:right}
+  .bubble.rtl .subject{flex-direction:row-reverse}
+  .bubble.rtl .actions{justify-content:flex-end}
+
+  /* Keyboard hint overlay */
+  .kbd-help{position:fixed;bottom:20px;left:80px;background:var(--text-strong);color:var(--panel);padding:12px 16px;border-radius:8px;font-size:12px;display:none;z-index:998;box-shadow:0 4px 12px rgba(0,0,0,.25);max-width:340px}
+  .kbd-help.show{display:block}
+  .kbd-help table{border-collapse:collapse}
+  .kbd-help td{padding:3px 8px}
+  .kbd-help td:first-child{font-family:'Consolas',monospace;color:var(--accent);font-weight:600;text-align:right}
+
+  /* Responsive */
+  @media (max-width: 1100px){
+    .app{grid-template-columns:64px 260px 1fr}
+    .app[data-mode="domains"] .domain-pane{position:fixed;left:64px;top:0;bottom:0;width:280px;z-index:90;background:var(--panel);border-right:1px solid var(--border);box-shadow:4px 0 12px rgba(0,0,0,.15);transform:translateX(-100%);transition:transform .25s ease}
+    .app[data-mode="domains"] .domain-pane.show{transform:translateX(0)}
+    .app[data-mode="domains"]{grid-template-columns:64px 260px 1fr}
+    .domain-toggle{display:inline-flex!important}
+  }
+  @media (max-width: 760px){
+    .app{grid-template-columns:64px 1fr}
+    .app[data-mode="contacts"]{grid-template-columns:64px 1fr}
+    .app .pane:nth-of-type(2){position:fixed;left:64px;top:0;bottom:0;width:300px;z-index:80;transform:translateX(-100%);transition:transform .25s ease;background:var(--panel)}
+    .app .pane:nth-of-type(2).show-mobile{transform:translateX(0);box-shadow:4px 0 12px rgba(0,0,0,.15)}
+  }
+  .domain-toggle{display:none;background:transparent;border:0;color:var(--text);cursor:pointer;padding:6px;border-radius:6px;margin-right:8px}
+  .domain-toggle:hover{background:var(--hover)}
+
+  /* Settings drawer */
+  .settings-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:999;display:none}
+  .settings-backdrop.show{display:block}
+  .settings-drawer{position:fixed;top:0;right:0;bottom:0;width:420px;max-width:90vw;background:var(--panel);border-left:1px solid var(--border);box-shadow:-4px 0 12px rgba(0,0,0,.15);z-index:1000;transform:translateX(100%);transition:transform .25s ease;display:flex;flex-direction:column}
+  .settings-drawer.show{transform:translateX(0)}
+  .settings-head{padding:18px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+  .settings-head h2{margin:0;font-size:18px;font-weight:600;color:var(--text-strong);flex:1}
+  .settings-body{flex:1;overflow-y:auto;padding:18px 22px}
+  .settings-section{margin-bottom:24px}
+  .settings-section h3{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--text-strong);text-transform:uppercase;letter-spacing:.5px}
+  .settings-section .desc{font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.5}
+
+  .opt{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--border);border-radius:8px;cursor:pointer;margin-bottom:8px;transition:all .15s}
+  .opt:hover{border-color:var(--accent);background:var(--hover)}
+  .opt.active{border-color:var(--accent);background:var(--accent-light)}
+  .opt input[type=radio]{margin-top:3px;accent-color:var(--accent)}
+  .opt .opt-body{flex:1;min-width:0}
+  .opt .opt-title{font-weight:600;font-size:13px;color:var(--text-strong);display:flex;align-items:center;gap:6px}
+  .opt .opt-desc{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.5}
+  .opt .opt-badge{font-size:10px;background:var(--accent);color:#fff;padding:1px 6px;border-radius:8px;font-weight:600}
+  .opt .opt-badge.warn{background:#bf6f0f}
+
+  .status-row{display:flex;align-items:center;gap:8px;padding:8px 0;font-size:12px;color:var(--muted)}
+  .status-row .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+  .status-row .dot.ok{background:#0e7c41}
+  .status-row .dot.err{background:var(--high)}
+  .status-row .who{color:var(--text);font-weight:600}
+
+  .iconbtn{background:transparent;border:0;color:var(--muted);cursor:pointer;padding:4px 6px;border-radius:6px;display:inline-flex;align-items:center}
+  .iconbtn:hover{background:var(--hover);color:var(--text)}
+
+  /* Domain summary in main pane (when no sender selected) */
+  .dom-summary{padding:24px;max-width:760px;margin:0 auto}
+  .dom-summary h2{margin:0 0 4px;font-size:22px;color:var(--text-strong);display:flex;align-items:center;gap:12px}
+  .dom-summary .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}
+  .stat-card{background:var(--panel-3);padding:14px;border-radius:8px;border:1px solid var(--border-soft)}
+  .stat-card .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .stat-card .val{font-size:22px;font-weight:600;color:var(--text-strong);margin-top:4px}
+  .stat-card .val.accent{color:var(--accent)}
+  .stat-card .val.unread{color:var(--unread)}
+  .stat-card .val.high{color:var(--high)}
+
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--muted)}
+  ::-webkit-scrollbar-track{background:transparent}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail">
+    <div class="logo" data-icon="mail_24_filled"></div>
+    <div class="nav">
+      <button class="nav-btn" id="mode-contacts" title="Chat (by sender)" data-icon="chat_24_regular"></button>
+      <button class="nav-btn" id="mode-domains" title="Inbox by domain" data-icon="mention_24_regular"></button>
+      <button class="nav-btn" title="Calendar" data-icon="calendar_ltr_24_regular"></button>
+      <button class="nav-btn" title="Files" data-icon="document_24_regular"></button>
+      <button class="nav-btn" title="People" data-icon="people_24_regular"></button>
+    </div>
+    <button class="theme-toggle" id="settings-toggle" title="Settings" data-icon="settings_24_regular" style="margin-bottom:4px"></button>
+    <button class="theme-toggle" id="theme-toggle" title="Toggle theme" data-icon="weather_moon_24_regular"></button>
+  </nav>
+
+  <!-- PANE 1: Domains (only in domain mode) -->
+  <aside class="pane domain-pane">
+    <div class="head">
+      <h2>Domains <span class="count-pill" id="dom-count"></span></h2>
+      <div style="font-size:11px;color:var(--muted)">Grouped by organization</div>
+    </div>
+    <div class="list" id="domains"></div>
+  </aside>
+
+  <!-- PANE 2: Senders (contacts) -->
+  <aside class="pane">
+    <div class="head">
+      <h2><span id="pane2-title">Contacts</span> <span class="count-pill" id="senders-count"></span>
+        <button class="refresh-btn" id="refresh-btn" title="Re-fetch inbox-data.json from disk">
+          <span class="icon icon-16" data-icon="arrow_clockwise_20_regular"></span>
+        </button>
+      </h2>
+      <label class="search" id="search-wrap">
+        <span class="icon icon-16" data-icon="search_20_regular"></span>
+        <input id="search" placeholder="Search senders, subjects, content..." autocomplete="off" />
+        <kbd>Ctrl+K</kbd>
+        <button class="clear-btn icon icon-16" id="search-clear" title="Clear" data-icon="dismiss_circle_20_filled"></button>
+      </label>
+      <div class="search-meta" id="search-meta"></div>
+      <div class="refresh-meta" id="refresh-meta"></div>
+    </div>
+    <div class="filters" id="filters">
+      <button class="pill active" data-filter="all">All</button>
+      <button class="pill" data-filter="unread"><span class="icon icon-14" data-icon="mail_unread_20_regular"></span>Unread</button>
+      <button class="pill" data-filter="high"><span class="icon icon-14" data-icon="important_20_filled"></span>High</button>
+      <button class="pill" data-filter="attach"><span class="icon icon-14" data-icon="attach_20_regular"></span>Attachments</button>
+      <button class="pill" data-filter="external"><span class="icon icon-14" data-icon="globe_20_regular"></span>External</button>
+      <button class="pill" data-filter="people"><span class="icon icon-14" data-icon="person_20_regular"></span>People</button>
+      <button class="pill" data-filter="today"><span class="icon icon-14" data-icon="calendar_today_20_regular"></span>Today</button>
+      <button class="pill" data-filter="pinned"><span class="icon icon-14" data-icon="pin_20_filled"></span>Pinned</button>
+    </div>
+    <div class="breadcrumb" id="breadcrumb" style="display:none">
+      <button class="back" id="back-btn">
+        <span class="icon icon-14" data-icon="chevron_left_20_regular"></span>Domains
+      </button>
+      <span class="icon icon-14" data-icon="mention_20_regular"></span>
+      <span class="dom" id="bc-dom">Select a domain</span>
+    </div>
+    <div class="list" id="senders">
+      <div class="empty" style="padding:40px 20px">
+        <span class="icon" data-icon="building_20_regular"></span>
+        <div>No domain selected</div>
+        <div class="hint">Pick a domain on the left to see all senders from that organization</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- PANE 3: Messages -->
+  <section class="pane" style="border-right:0">
+    <div class="main-head">
+      <button class="domain-toggle" id="domain-toggle" title="Show domains" aria-label="Toggle domain pane">
+        <span class="icon icon-20" data-icon="line_horizontal_3_20_regular"></span>
+      </button>
+      <div class="avatar" id="hdr-avatar" style="background:#5b5fc7">·</div>
+      <div>
+        <h3 id="hdr-name">Select a conversation</h3>
+        <div class="meta" id="hdr-meta">Drill into a domain → sender to read messages</div>
+      </div>
+    </div>
+    <div class="signin-banner" id="signin-banner"></div>
+    <div class="bulkbar" id="bulkbar">
+      <span class="icon icon-16" data-icon="checkbox_checked_20_filled"></span>
+      <span id="bulk-count">0 selected</span>
+      <button class="ba-btn" id="bulk-read"><span class="icon icon-14" data-icon="mail_read_20_regular"></span>Mark read</button>
+      <button class="ba-btn" id="bulk-unread"><span class="icon icon-14" data-icon="mail_unread_20_regular"></span>Mark unread</button>
+      <button class="ba-btn" id="bulk-pin"><span class="icon icon-14" data-icon="pin_20_regular"></span>Pin</button>
+      <span class="ba-spacer"></span>
+      <button class="ba-btn" id="bulk-clear">Clear</button>
+    </div>
+    <div class="messages" id="messages">
+      <div class="empty">
+        <span class="icon" data-icon="chat_multiple_24_regular"></span>
+        <div>No conversation selected</div>
+        <div class="hint">Pick a domain on the left, then a sender, to view messages here. Use Ctrl+K to search across everything.</div>
+      </div>
+    </div>
+  </section>
+</div>
+<div class="toast-container" id="toasts"></div>
+<div class="kbd-help" id="kbd-help">
+  <div style="font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:6px">
+    <span class="icon icon-16" data-icon="keyboard_20_regular"></span>Keyboard shortcuts
+  </div>
+  <table>
+    <tr><td>↑ ↓ / J K</td><td>Move between senders</td></tr>
+    <tr><td>Enter</td><td>Open selected sender / expand bubble</td></tr>
+    <tr><td>E</td><td>Expand current message</td></tr>
+    <tr><td>Shift+E</td><td>Expand all messages</td></tr>
+    <tr><td>R</td><td>Mark sender as read</td></tr>
+    <tr><td>U</td><td>Mark unread</td></tr>
+    <tr><td>P</td><td>Pin / unpin selected</td></tr>
+    <tr><td>/</td><td>Focus search</td></tr>
+    <tr><td>Ctrl+K</td><td>Focus search (alt)</td></tr>
+    <tr><td>Esc</td><td>Clear search / close help</td></tr>
+    <tr><td>?</td><td>Toggle this help</td></tr>
+    <tr><td>G then C</td><td>Switch to Contacts view</td></tr>
+    <tr><td>G then D</td><td>Switch to Domains view</td></tr>
+    <tr><td>X</td><td>Toggle selection on hovered row</td></tr>
+  </table>
+</div>
+
+<!-- Settings drawer -->
+<div class="settings-backdrop" id="settings-backdrop"></div>
+<aside class="settings-drawer" id="settings-drawer">
+  <div class="settings-head">
+    <span class="icon icon-20" data-icon="settings_24_regular"></span>
+    <h2>Settings</h2>
+    <button class="iconbtn" id="settings-close" title="Close">
+      <span class="icon icon-20" data-icon="dismiss_20_regular"></span>
+    </button>
+  </div>
+  <div class="settings-body">
+    <div class="settings-section">
+      <h3>Mark as Read mode</h3>
+      <div class="desc">Choose how the <b>Mark as read / unread</b> action behaves. Reply and Forward always launch Outlook on the web (they don't require any backend integration).</div>
+
+      <label class="opt" data-mode="local">
+        <input type="radio" name="markmode" value="local">
+        <div class="opt-body">
+          <div class="opt-title">Local only <span class="opt-badge">Recommended</span></div>
+          <div class="opt-desc">Mark as read updates the UI and the local JSON cache only. <b>Does not sync to Exchange.</b> No tenant permissions required — works in restricted environments without admin involvement.</div>
+        </div>
+      </label>
+
+      <label class="opt" data-mode="backend">
+        <input type="radio" name="markmode" value="backend">
+        <div class="opt-body">
+          <div class="opt-title">Microsoft Graph (live sync) <span class="opt-badge warn">Requires sign-in</span></div>
+          <div class="opt-desc">Calls Graph <code>PATCH /me/messages</code> to mark messages read/unread in your mailbox. Uses MSAL device-code flow with the well-known "Microsoft Graph Command Line Tools" client. Requires that your tenant has consented to this multi-tenant first-party app (most have).</div>
+          <div id="backend-status" class="status-row" style="margin-top:8px"></div>
+          <div style="display:flex;gap:6px;margin-top:6px">
+            <button class="btn" id="backend-signout-btn"><span class="icon icon-14" data-icon="sign_out_20_regular"></span>Sign out</button>
+          </div>
+        </div>
+      </label>
+    </div>
+
+    <div class="settings-section">
+      <h3>Refresh from Exchange</h3>
+      <div class="desc">The ↻ button in the inbox tries to live-fetch the last 30 days from Exchange via Graph. This needs the same sign-in as the backend mode above. Without it, you can ask Clawpilot to update <code>inbox-data.json</code> on disk, and the ↻ button will reload from the file.</div>
+    </div>
+
+    <div class="settings-section">
+      <h3>Why no iframe / OWA embed?</h3>
+      <div class="desc">Outlook on the web sends <code>X-Frame-Options: DENY</code>, so the full message body cannot be embedded in an iframe. We could only show the preview snippet from Graph. To read the full body, the <b>Open in Outlook</b> link launches OWA in a new tab.</div>
+    </div>
+
+    <div class="settings-section">
+      <h3>Density</h3>
+      <div class="desc">Compact mode shrinks rows and bubbles to fit more on screen.</div>
+      <label class="opt" data-density="comfortable">
+        <input type="radio" name="density" value="comfortable">
+        <div class="opt-body"><div class="opt-title">Comfortable</div><div class="opt-desc">Default spacing, easier to scan.</div></div>
+      </label>
+      <label class="opt" data-density="compact">
+        <input type="radio" name="density" value="compact">
+        <div class="opt-body"><div class="opt-title">Compact</div><div class="opt-desc">Tighter rows and bubbles. About 30% more rows visible.</div></div>
+      </label>
+    </div>
+
+    <div class="settings-section">
+      <h3>Auto-refresh (backend only)</h3>
+      <div class="desc">When Graph backend is signed in, automatically pull new mail from Exchange every few minutes.</div>
+      <label class="opt" data-autorefresh="off">
+        <input type="radio" name="autorefresh" value="off">
+        <div class="opt-body"><div class="opt-title">Off</div><div class="opt-desc">Manual ↻ button only.</div></div>
+      </label>
+      <label class="opt" data-autorefresh="5">
+        <input type="radio" name="autorefresh" value="5">
+        <div class="opt-body"><div class="opt-title">Every 5 min</div><div class="opt-desc">Quiet poll; toast on new mail.</div></div>
+      </label>
+      <label class="opt" data-autorefresh="15">
+        <input type="radio" name="autorefresh" value="15">
+        <div class="opt-body"><div class="opt-title">Every 15 min</div></div>
+      </label>
+    </div>
+
+    <div class="settings-section">
+      <h3>Keyboard shortcuts</h3>
+      <div class="desc">Press <kbd>?</kbd> any time to see them all.</div>
+    </div>
+
+    <div class="settings-section">
+      <h3>Diagnostics</h3>
+      <div id="diag" style="font-family:'Consolas',monospace;font-size:11px;color:var(--muted)"></div>
+    </div>
+  </div>
+</aside>
+
+<script>
+// ---------- Teams integration ----------
+// If running inside Microsoft Teams as a personal tab, sync theme, hide our own rail
+// (Teams already provides one), and use Teams-provided context.
+let inTeams = false;
+let teamsContext = null;
+async function initTeams(){
+  if (!window.microsoftTeams) return;
+  // Quick check: are we likely inside Teams?
+  const params = new URLSearchParams(location.search);
+  const hint = params.get('host') === 'teams' || window.parent !== window;
+  if (!hint) return;
+  try {
+    await microsoftTeams.app.initialize();
+    inTeams = true;
+    document.body.classList.add('in-teams');
+    teamsContext = await microsoftTeams.app.getContext();
+    // Sync theme
+    const applyTeamsTheme = (t) => {
+      if (t === 'dark' || t === 'contrast') applyTheme('dark');
+      else applyTheme('light');
+    };
+    applyTeamsTheme(teamsContext.app.theme);
+    microsoftTeams.app.registerOnThemeChangeHandler(applyTeamsTheme);
+    // Tell Teams we're ready (removes the loading spinner)
+    microsoftTeams.app.notifySuccess();
+  } catch (e){
+    console.warn('Teams init failed (not in Teams?):', e);
+  }
+}
+initTeams();
+
+
+const ICON_CDN = "https://cdn.jsdelivr.net/npm/@fluentui/svg-icons@1.1.328/icons/";
+const iconCache = new Map();
+const iconPromises = new Map();
+function loadIcon(name){
+  if (iconCache.has(name)) return Promise.resolve(iconCache.get(name));
+  if (iconPromises.has(name)) return iconPromises.get(name);
+  const key = "fi:" + name;
+  const ls = localStorage.getItem(key);
+  if (ls){ iconCache.set(name, ls); return Promise.resolve(ls); }
+  const p = fetch(ICON_CDN + name + ".svg")
+    .then(r => r.ok ? r.text() : Promise.reject(r.status))
+    .then(svg => {
+      svg = svg.replace(/<svg /, '<svg fill="currentColor" ').replace(/fill="#[0-9a-fA-F]+"/g, 'fill="currentColor"');
+      iconCache.set(name, svg);
+      try { localStorage.setItem(key, svg); } catch(e){}
+      return svg;
+    })
+    .catch(()=>'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>');
+  iconPromises.set(name, p);
+  return p;
+}
+async function renderIcons(root){
+  const els = (root||document).querySelectorAll('[data-icon]:not([data-icon-loaded])');
+  await Promise.all([...els].map(async el => {
+    const name = el.dataset.icon;
+    const svg = await loadIcon(name);
+    if (!el.classList.contains('icon') && !el.classList.contains('logo') && !el.classList.contains('nav-btn') && !el.classList.contains('theme-toggle')) {
+      el.classList.add('icon');
+    }
+    el.innerHTML = svg;
+    el.setAttribute('data-icon-loaded','');
+  }));
+}
+
+// ---------- Theme ----------
+const themeToggle = document.getElementById('theme-toggle');
+function applyTheme(t){
+  document.documentElement.setAttribute('data-theme', t);
+  themeToggle.dataset.icon = t === 'dark' ? 'weather_sunny_24_regular' : 'weather_moon_24_regular';
+  themeToggle.removeAttribute('data-icon-loaded');
+  renderIcons(themeToggle);
+  localStorage.setItem('theme', t);
+}
+themeToggle.addEventListener('click', ()=>{
+  const cur = document.documentElement.getAttribute('data-theme');
+  applyTheme(cur === 'dark' ? 'light' : 'dark');
+});
+applyTheme(localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+
+// ---------- Helpers ----------
+const palette = ["#5b5fc7","#0f6cbd","#0e7c41","#c19c00","#c50f1f","#8a3fbf","#bf6f0f","#117865","#ab008b","#3a52a1","#0078d4","#7a7574","#005b70","#487b00"];
+const colorFor = (s)=> palette[Math.abs([...String(s||'')].reduce((a,c)=>a+c.charCodeAt(0),0)) % palette.length];
+const initials = (s)=> {
+  const clean = String(s||'?').split('@')[0].replace(/[._-]/g,' ').trim();
+  const parts = clean.split(/\s+/).filter(Boolean);
+  return (parts[0]?.[0]||'?').toUpperCase() + (parts[1]?.[0]||'').toUpperCase();
+};
+const domainInitials = (d)=>{
+  const main = String(d||'').split('.')[0];
+  return (main[0]||'?').toUpperCase() + (main[1]||'').toLowerCase();
+};
+const fmtTime = (iso)=>{
+  const d = new Date(iso), now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  if (now - d < 7*864e5) return d.toLocaleDateString([], {weekday:'short'});
+  return d.toLocaleDateString([], {month:'short',day:'numeric'});
+};
+const senderName = (e)=> (e.from||'unknown').split('@')[0].replace(/[._-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+const domainOf = (email)=>{
+  const e = String(email||'').toLowerCase();
+  const i = e.lastIndexOf('@');
+  return i >= 0 ? e.slice(i+1) : '(no domain)';
+};
+const buildOwaLink = (id)=> `https://outlook.office.com/mail/inbox/id/${encodeURIComponent(id)}`;
+const buildComposeLink = (action, m)=>{
+  const base = 'https://outlook.office.com/mail/deeplink/compose';
+  const params = new URLSearchParams();
+  const subj = String(m.subject || '');
+  let to = m.from || '';
+  if (action === 'reply'){
+    params.set('to', to);
+    params.set('subject', /^(re|fw|fwd):/i.test(subj.trim()) ? subj : 'Re: ' + subj);
+  } else if (action === 'forward'){
+    params.set('subject', /^fw(d)?:/i.test(subj.trim()) ? subj : 'Fw: ' + subj);
+  }
+  return base + '?' + params.toString();
+};
+function normalizeSubject(s){
+  let v = String(s || '').trim();
+  let prev;
+  do {
+    prev = v;
+    v = v.replace(/^\s*\[[^\]]*\]\s*/, '');
+    v = v.replace(/^\s*(re|fwd?|fw|aw|sv|tr|antw)\s*[:\-]\s*/i, '');
+  } while (v !== prev);
+  return v.toLowerCase().trim();
+}
+function dateBucket(iso){
+  const d = new Date(iso);
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfYesterday = new Date(startOfToday.getTime() - 86400000);
+  const startOfWeek = new Date(startOfToday.getTime() - (((startOfToday.getDay()+6)%7)) * 86400000); // Mon
+  if (d >= startOfToday) return 'Today';
+  if (d >= startOfYesterday) return 'Yesterday';
+  if (d >= startOfWeek) return 'This week';
+  if (d >= new Date(startOfToday.getTime() - 30*86400000)) return 'Earlier this month';
+  return 'Older';
+}
+function fmtRefreshed(iso){
+  const d = new Date(iso);
+  const diff = Date.now() - d.getTime();
+  if (diff < 60_000) return 'just now';
+  if (diff < 3600_000) return Math.floor(diff/60_000) + ' min ago';
+  if (diff < 86400_000) return Math.floor(diff/3600_000) + 'h ago';
+  return d.toLocaleString();
+}
+// Tenant info: derive "own org" domain from the recipient address in any sent mail we have,
+// fallback: assume @microsoft.com is "internal" if it's the most common sender domain
+function detectOwnDomains(){
+  const counts = {};
+  for (const e of emails){
+    const d = domainOf(e.from);
+    counts[d] = (counts[d]||0)+1;
+  }
+  // Top domain by count is treated as the user's home org
+  const top = Object.entries(counts).sort((a,b)=>b[1]-a[1])[0];
+  return top ? new Set([top[0]]) : new Set();
+}
+let _ownDomains = null;
+function isExternal(email){
+  if (!_ownDomains) _ownDomains = detectOwnDomains();
+  return !_ownDomains.has(domainOf(email));
+}
+// Bot/automation detection heuristics
+const BOT_PATTERNS = [
+  /^no[-_]?reply/i, /^noreply/i, /^do[-_]?not[-_]?reply/i, /^notifications?@/i,
+  /^notify@/i, /^alerts?@/i, /^updates?@/i, /^digest@/i, /^newsletter/i,
+  /^marketing@/i, /^info@/i, /^automated/i, /^mailer/i, /^bot@/i,
+  /@notifications?\./i, /@engage\./i, /@email\./i, /@updates\./i, /@news\./i,
+  /@reply\./i, /@em\./i, /@cmail\./i, /@mailchimp/i, /@hubspot/i, /@salesforce/i
+];
+function isBot(email){
+  const e = String(email||'').toLowerCase();
+  return BOT_PATTERNS.some(rx => rx.test(e));
+}
+// RTL detection: any Hebrew (U+0590-U+05FF) or Arabic (U+0600-U+06FF, U+0750-U+077F) char
+const RTL_RX = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F]/;
+function isRTL(s){ return RTL_RX.test(String(s||'')); }
+
+function escapeHtml(s){
+  return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+}
+function highlight(text, terms){
+  let out = escapeHtml(text);
+  if (!terms.length) return out;
+  for (const t of terms){
+    if (!t) continue;
+    const re = new RegExp('(' + t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + ')','gi');
+    out = out.replace(re,'<mark class="hl">$1</mark>');
+  }
+  return out;
+}
+
+// ---------- State ----------
+let emails = [];
+let senderGroups = [];
+let domainGroups = [];
+let filter = 'all';
+let query = '';
+let activeDomain = null;
+let activeSender = null;
+let viewMode = localStorage.getItem('viewMode') || 'domains';
+let density = localStorage.getItem('density') || 'comfortable';
+let autoRefreshMin = localStorage.getItem('autoRefresh') || 'off';
+const pinned = new Set(JSON.parse(localStorage.getItem('pinned') || '[]')); // entries like "sender:a@b.com" or "domain:b.com"
+const selected = new Set(); // sender keys when in list, msg ids when in messages pane
+function persistPinned(){ localStorage.setItem('pinned', JSON.stringify([...pinned])); }
+function isPinned(kind, key){ return pinned.has(kind + ':' + key); }
+function togglePin(kind, key){
+  const k = kind + ':' + key;
+  if (pinned.has(k)) pinned.delete(k);
+  else pinned.add(k);
+  persistPinned();
+}
+
+const passesFilter = (e)=>{
+  if (filter==='unread' && e.isRead) return false;
+  if (filter==='high' && e.importance!=='high') return false;
+  if (filter==='attach' && !e.hasAttachments) return false;
+  if (filter==='external' && !isExternal(e.from)) return false;
+  if (filter==='people' && isBot(e.from)) return false;
+  if (filter==='today'){
+    const d = new Date(e.date);
+    const now = new Date();
+    if (d.toDateString() !== now.toDateString()) return false;
+  }
+  if (filter==='pinned'){
+    const sk = (e.from||'').toLowerCase();
+    const dk = domainOf(e.from);
+    if (!isPinned('sender', sk) && !isPinned('domain', dk)) return false;
+  }
+  return true;
+};
+function searchTerms(){ return query.trim().toLowerCase().split(/\s+/).filter(Boolean); }
+function matchesQuery(haystack){
+  const terms = searchTerms();
+  if (!terms.length) return true;
+  const h = haystack.toLowerCase();
+  return terms.every(t => h.includes(t));
+}
+
+// ---------- Renderers ----------
+function renderDomains(){
+  const root = document.getElementById('domains');
+  root.innerHTML = '';
+  const terms = searchTerms();
+
+  // Filter messages, then re-group by domain
+  const groups = domainGroups
+    .map(d => ({
+      ...d,
+      senders: d.senders
+        .map(s => ({...s, messages: s.messages.filter(passesFilter)}))
+        .filter(s => s.messages.length)
+    }))
+    .map(d => ({...d, messages: d.senders.flatMap(s=>s.messages)}))
+    .filter(d => d.messages.length)
+    .filter(d => {
+      // Allow searching by domain/sender/subject/preview
+      const hay = [d.domain, ...d.senders.flatMap(s=>[s.name, s.from, ...s.messages.map(m=>(m.subject||'')+' '+(m.preview||''))])].join(' ');
+      return matchesQuery(hay);
+    })
+    .sort((a,b) => {
+      const ap = isPinned('domain', a.domain) ? 1 : 0;
+      const bp = isPinned('domain', b.domain) ? 1 : 0;
+      if (ap !== bp) return bp - ap;
+      return Math.max(...b.messages.map(m=>+new Date(m.date))) - Math.max(...a.messages.map(m=>+new Date(m.date)));
+    });
+
+  document.getElementById('dom-count').textContent = groups.length || '';
+
+  const meta = document.getElementById('search-meta');
+  if (terms.length){
+    meta.classList.add('show');
+    const totalMsgs = groups.reduce((a,d)=>a+d.messages.length,0);
+    const totalSenders = groups.reduce((a,d)=>a+d.senders.length,0);
+    meta.textContent = `${groups.length} domain${groups.length===1?'':'s'} · ${totalSenders} sender${totalSenders===1?'':'s'} · ${totalMsgs} message${totalMsgs===1?'':'s'}`;
+  } else meta.classList.remove('show');
+
+  if (!groups.length){
+    root.innerHTML = `<div class="empty" style="padding:32px 20px">
+      <span class="icon" data-icon="search_24_regular"></span>
+      <div>No matching domains</div>
+    </div>`;
+    renderIcons(root);
+    return;
+  }
+
+  for (const d of groups){
+    const last = d.messages.sort((a,b)=> new Date(b.date)-new Date(a.date))[0];
+    const unread = d.messages.filter(m=>!m.isRead).length;
+    const high = d.messages.some(m=>m.importance==='high');
+    const attach = d.messages.some(m=>m.hasAttachments);
+    const color = colorFor('dom:'+d.domain);
+    const pinnedRow = isPinned('domain', d.domain);
+
+    const el = document.createElement('div');
+    el.className = 'row' + (activeDomain===d.domain ? ' active' : '') + (pinnedRow ? ' pinned' : '');
+    el.dataset.domain = d.domain;
+    el.innerHTML = `
+      <div class="avatar domain" style="background:${color}">
+        ${domainInitials(d.domain)}
+        ${unread? '<span class="presence"></span>':''}
+      </div>
+      <div class="row-body">
+        <div class="row-top">
+          <div class="row-name">${highlight('@'+d.domain, terms)}</div>
+          <div class="row-time">${fmtTime(last.date)}</div>
+        </div>
+        <div class="row-sub">${d.senders.length} sender${d.senders.length===1?'':'s'} · ${highlight(last.subject||'(no subject)', terms)}</div>
+        <div class="row-meta">
+          ${unread? `<span class="badge unread">${unread} new</span>`:''}
+          ${high? `<span class="badge high"><span class="icon icon-14" data-icon="important_20_filled"></span>High</span>`:''}
+          ${attach? `<span class="badge attach"><span class="icon icon-14" data-icon="attach_20_regular"></span></span>`:''}
+          <span class="badge muted">${d.messages.length} msg</span>
+          <button class="pin-btn ${pinnedRow?'pinned':''}" title="${pinnedRow?'Unpin':'Pin'} domain">
+            <span class="icon icon-14" data-icon="${pinnedRow?'pin_20_filled':'pin_20_regular'}"></span>
+          </button>
+        </div>
+      </div>`;
+    el.querySelector('.pin-btn').addEventListener('click', (ev)=>{
+      ev.stopPropagation();
+      togglePin('domain', d.domain);
+      renderAll();
+    });
+    el.addEventListener('click', ()=>{
+      activeDomain = d.domain;
+      activeSender = null;
+      // hide mobile drawer if applicable
+      document.querySelector('.domain-pane')?.classList.remove('show');
+      renderDomains();
+      renderSenders();
+      renderMessages();
+    });
+    root.appendChild(el);
+  }
+  renderIcons(root);
+}
+
+function renderSenders(){
+  const root = document.getElementById('senders');
+  const bc = document.getElementById('breadcrumb');
+  const bcDom = document.getElementById('bc-dom');
+  const title = document.getElementById('pane2-title');
+  const countPill = document.getElementById('senders-count');
+  const terms = searchTerms();
+
+  // --- Contacts mode: flat list of all senders ---
+  if (viewMode === 'contacts'){
+    bc.style.display = 'none';
+    title.textContent = 'Contacts';
+
+    let senders = senderGroups
+      .map(s => ({...s, messages: s.messages.filter(passesFilter)}))
+      .filter(s => s.messages.length)
+      .filter(s => {
+        if (!terms.length) return true;
+        const hay = (s.name + ' ' + s.from + ' ' + s.messages.map(m=>(m.subject||'')+' '+(m.preview||'')).join(' ')).toLowerCase();
+        return terms.every(t => hay.includes(t));
+      })
+      .sort((a,b) => {
+        const ap = isPinned('sender', a.key) ? 1 : 0;
+        const bp = isPinned('sender', b.key) ? 1 : 0;
+        if (ap !== bp) return bp - ap;
+        return new Date(b.messages[0].date) - new Date(a.messages[0].date);
+      });
+
+    countPill.textContent = senders.length || '';
+
+    const meta = document.getElementById('search-meta');
+    if (terms.length){
+      meta.classList.add('show');
+      const totalMsgs = senders.reduce((a,s)=>a+s.messages.length, 0);
+      meta.textContent = `${senders.length} sender${senders.length===1?'':'s'} · ${totalMsgs} message${totalMsgs===1?'':'s'}`;
+    } else meta.classList.remove('show');
+
+    root.innerHTML = '';
+    if (!senders.length){
+      root.innerHTML = `<div class="empty" style="padding:40px 20px">
+        <span class="icon" data-icon="search_24_regular"></span>
+        <div>No matching contacts</div>
+      </div>`;
+      renderIcons(root);
+      return;
+    }
+    for (const s of senders) root.appendChild(buildSenderRow(s, terms));
+    renderIcons(root);
+    return;
+  }
+
+  // --- Domain mode: senders within selected domain ---
+  title.textContent = 'Senders';
+  countPill.textContent = '';
+
+  if (!activeDomain){
+    bc.style.display = 'none';
+    root.innerHTML = `<div class="empty" style="padding:40px 20px">
+      <span class="icon" data-icon="building_20_regular"></span>
+      <div>No domain selected</div>
+      <div class="hint">Pick a domain on the left to see all senders from that organization</div>
+    </div>`;
+    renderIcons(root);
+    return;
+  }
+
+  bc.style.display = 'flex';
+  bcDom.innerHTML = '<span style="color:var(--muted)">@</span>' + escapeHtml(activeDomain);
+
+  const dom = domainGroups.find(d => d.domain === activeDomain);
+  if (!dom){ root.innerHTML = ''; return; }
+  const senders = dom.senders
+    .map(s => ({...s, messages: s.messages.filter(passesFilter)}))
+    .filter(s => s.messages.length)
+    .sort((a,b) => {
+      const ap = isPinned('sender', a.key) ? 1 : 0;
+      const bp = isPinned('sender', b.key) ? 1 : 0;
+      if (ap !== bp) return bp - ap;
+      return new Date(b.messages[0].date) - new Date(a.messages[0].date);
+    });
+
+  countPill.textContent = senders.length || '';
+
+  root.innerHTML = '';
+  if (!senders.length){
+    root.innerHTML = `<div class="empty" style="padding:40px 20px">
+      <span class="icon" data-icon="filter_20_regular"></span>
+      <div>No senders match the current filter</div>
+    </div>`;
+    renderIcons(root);
+    return;
+  }
+  for (const s of senders) root.appendChild(buildSenderRow(s, terms));
+  renderIcons(root);
+}
+
+function buildSenderRow(s, terms){
+  const last = s.messages[0];
+  const unread = s.messages.filter(m=>!m.isRead).length;
+  const high = s.messages.some(m=>m.importance==='high');
+  const attach = s.messages.some(m=>m.hasAttachments);
+  const dom = domainOf(s.from);
+  const showDomChip = viewMode === 'contacts';
+  const isSel = selected.has('sender:' + s.key);
+  const pinnedRow = isPinned('sender', s.key);
+
+  const el = document.createElement('div');
+  el.className = 'row' + (activeSender===s.key ? ' active' : '') + (isSel ? ' selected' : '') + (pinnedRow ? ' pinned' : '');
+  el.dataset.senderKey = s.key;
+  el.innerHTML = `
+    <input type="checkbox" class="sel-check" ${isSel?'checked':''} title="Select">
+    <div class="avatar" style="background:${colorFor(s.from)}">
+      ${initials(s.from)}
+      ${unread? '<span class="presence"></span>':''}
+    </div>
+    <div class="row-body">
+      <div class="row-top">
+        <div class="row-name">${highlight(s.name, terms)}</div>
+        <div class="row-time">${fmtTime(last.date)}</div>
+      </div>
+      <div class="row-sub">${highlight(last.subject||'(no subject)', terms)}</div>
+      <div class="row-meta">
+        ${unread? `<span class="badge unread">${unread} new</span>`:''}
+        ${high? `<span class="badge high"><span class="icon icon-14" data-icon="important_20_filled"></span></span>`:''}
+        ${attach? `<span class="badge attach"><span class="icon icon-14" data-icon="attach_20_regular"></span></span>`:''}
+        <span class="badge muted">${s.messages.length} msg</span>
+        ${isExternal(s.from)? `<span class="badge muted" style="background:#fff4e6;color:#8a4b00">EXT</span>`:''}
+        ${isBot(s.from)? `<span class="badge muted" title="Automated sender"><span class="icon icon-14" data-icon="bot_20_regular"></span></span>`:''}
+        ${showDomChip? `<span class="badge muted" style="background:${colorFor('dom:'+dom)};color:#fff" title="@${escapeHtml(dom)}">@${escapeHtml(dom)}</span>`:''}
+        <button class="pin-btn ${pinnedRow?'pinned':''}" title="${pinnedRow?'Unpin':'Pin'} sender">
+          <span class="icon icon-14" data-icon="${pinnedRow?'pin_20_filled':'pin_20_regular'}"></span>
+        </button>
+      </div>
+    </div>`;
+  // Checkbox click
+  el.querySelector('.sel-check').addEventListener('click', (ev)=>{
+    ev.stopPropagation();
+    const k = 'sender:' + s.key;
+    if (selected.has(k)) selected.delete(k);
+    else selected.add(k);
+    el.classList.toggle('selected');
+    updateBulkbar();
+  });
+  // Pin click
+  el.querySelector('.pin-btn').addEventListener('click', (ev)=>{
+    ev.stopPropagation();
+    togglePin('sender', s.key);
+    renderAll();
+  });
+  // Row click
+  el.addEventListener('click', (ev)=>{
+    if (ev.shiftKey || ev.ctrlKey || ev.metaKey){
+      const k = 'sender:' + s.key;
+      if (selected.has(k)) selected.delete(k); else selected.add(k);
+      el.classList.toggle('selected');
+      updateBulkbar();
+      return;
+    }
+    if (viewMode === 'contacts') activeDomain = domainOf(s.from);
+    activeSender = s.key;
+    renderSenders();
+    renderMessages();
+  });
+  return el;
+}
+
+function renderMessages(){
+  const root = document.getElementById('messages');
+  const hdrAv = document.getElementById('hdr-avatar');
+  const hdrName = document.getElementById('hdr-name');
+  const hdrMeta = document.getElementById('hdr-meta');
+
+  // Case 1: nothing selected
+  if (!activeDomain){
+    hdrAv.textContent = '·';
+    hdrAv.style.background = '#5b5fc7';
+    hdrName.textContent = 'Select a conversation';
+    hdrMeta.textContent = 'Drill into a domain → sender to read messages';
+    root.innerHTML = `<div class="empty"><span class="icon" data-icon="chat_multiple_24_regular"></span>
+      <div>No conversation selected</div>
+      <div class="hint">Pick a domain on the left, then a sender, to view messages here. Use Ctrl+K to search across everything.</div></div>`;
+    renderIcons(root);
+    return;
+  }
+
+  // Case 2: domain selected but no sender — show domain summary
+  if (!activeSender){
+    const dom = domainGroups.find(d => d.domain === activeDomain);
+    const allMsgs = dom.senders.flatMap(s=>s.messages);
+    const unread = allMsgs.filter(m=>!m.isRead).length;
+    const high = allMsgs.filter(m=>m.importance==='high').length;
+    const attach = allMsgs.filter(m=>m.hasAttachments).length;
+    const color = colorFor('dom:'+dom.domain);
+
+    hdrAv.innerHTML = domainInitials(dom.domain);
+    hdrAv.style.background = color;
+    hdrAv.style.borderRadius = '10px';
+    hdrName.textContent = '@'+dom.domain;
+    hdrMeta.innerHTML = `<span class="icon icon-14" data-icon="people_20_regular"></span> ${dom.senders.length} sender${dom.senders.length===1?'':'s'} · ${allMsgs.length} messages`;
+
+    root.innerHTML = `
+      <div class="dom-summary">
+        <h2><span class="avatar domain" style="background:${color};width:48px;height:48px;font-size:16px">${domainInitials(dom.domain)}</span> @${escapeHtml(dom.domain)}</h2>
+        <div style="color:var(--muted);font-size:13px;margin-top:6px">Organization overview · last 30 days</div>
+        <div class="stats">
+          <div class="stat-card"><div class="lbl">Messages</div><div class="val accent">${allMsgs.length}</div></div>
+          <div class="stat-card"><div class="lbl">Senders</div><div class="val">${dom.senders.length}</div></div>
+          <div class="stat-card"><div class="lbl">Unread</div><div class="val unread">${unread}</div></div>
+          <div class="stat-card"><div class="lbl">High importance</div><div class="val high">${high}</div></div>
+        </div>
+        <div style="margin-top:24px">
+          <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Top senders</div>
+          ${dom.senders.slice().sort((a,b)=>b.messages.length-a.messages.length).slice(0,8).map(s=>{
+            const u = s.messages.filter(m=>!m.isRead).length;
+            return `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border-soft);cursor:pointer" data-sender="${escapeHtml(s.key)}">
+              <div class="avatar" style="background:${colorFor(s.from)};width:30px;height:30px;font-size:11px">${initials(s.from)}</div>
+              <div style="flex:1;min-width:0">
+                <div style="font-weight:600;font-size:13px;color:var(--text-strong)">${escapeHtml(s.name)}</div>
+                <div style="font-size:11px;color:var(--muted)">${escapeHtml(s.from)}</div>
+              </div>
+              <div style="font-size:11px;color:var(--muted)">${s.messages.length} msg${u?` · <span style="color:var(--unread);font-weight:600">${u} new</span>`:''}</div>
+            </div>`;
+          }).join('')}
+        </div>
+        <div style="margin-top:8px;font-size:11px;color:var(--muted)">${attach} message${attach===1?'':'s'} with attachments</div>
+      </div>`;
+    // Wire up clicks to drill into a top sender
+    root.querySelectorAll('[data-sender]').forEach(el => el.addEventListener('click', ()=>{
+      activeSender = el.dataset.sender;
+      renderSenders();
+      renderMessages();
+    }));
+    renderIcons(root);
+    return;
+  }
+
+  // Case 3: sender selected — threaded messages with date dividers
+  const dom = domainGroups.find(d => d.domain === activeDomain);
+  const sg = dom.senders.find(s => s.key === activeSender);
+  if (!sg){ activeSender = null; renderMessages(); return; }
+
+  const msgs = sg.messages.filter(passesFilter);
+  const terms = searchTerms();
+
+  hdrAv.innerHTML = initials(sg.from);
+  hdrAv.style.background = colorFor(sg.from);
+  hdrAv.style.borderRadius = '50%';
+  hdrName.textContent = sg.name;
+  hdrMeta.innerHTML = `${escapeHtml(sg.from)} · ${msgs.length} message${msgs.length===1?'':'s'}`;
+
+  // Group by normalized subject (poor-man's threading)
+  const threadMap = new Map();
+  for (const m of msgs){
+    const key = normalizeSubject(m.subject) || ('__solo__' + m.id);
+    if (!threadMap.has(key)) threadMap.set(key, []);
+    threadMap.get(key).push(m);
+  }
+  // Sort each thread oldest-first; threads sorted by latest msg desc
+  const threads = [...threadMap.values()];
+  threads.forEach(t => t.sort((a,b)=> new Date(a.date)-new Date(b.date)));
+  threads.sort((a,b)=> new Date(b[b.length-1].date) - new Date(a[a.length-1].date));
+
+  // Bucket by date of LATEST msg in thread
+  const buckets = new Map();
+  for (const t of threads){
+    const b = dateBucket(t[t.length-1].date);
+    if (!buckets.has(b)) buckets.set(b, []);
+    buckets.get(b).push(t);
+  }
+  const bucketOrder = ['Today','Yesterday','This week','Earlier this month','Older'];
+
+  root.innerHTML = '';
+  for (const bName of bucketOrder){
+    if (!buckets.has(bName)) continue;
+    const div = document.createElement('div');
+    div.className = 'date-divider';
+    div.innerHTML = `<span>${bName}</span>`;
+    root.appendChild(div);
+
+    for (const t of buckets.get(bName)){
+      root.appendChild(buildThreadEl(t, sg, terms));
+    }
+  }
+  renderIcons(root);
+}
+
+function buildBubbleHTML(m, terms, mini=false){
+  const owa = m.webLink || buildOwaLink(m.id);
+  const replyUrl = buildComposeLink('reply', m);
+  const fwdUrl = buildComposeLink('forward', m);
+  const rtl = isRTL(m.subject) || isRTL(m.preview);
+  return `
+    <div class="bubble${rtl?' rtl':''}" data-msg-id="${escapeHtml(m.id)}">
+      <div class="subject">
+        ${highlight(m.subject||'(no subject)', terms)}
+        ${m.importance==='high'? '<span class="badge high"><span class="icon icon-14" data-icon="important_20_filled"></span>High</span>':''}
+        ${!m.isRead? '<span class="badge unread">Unread</span>':''}
+        ${m.hasAttachments? '<span class="badge attach"><span class="icon icon-14" data-icon="attach_20_regular"></span>Attachment</span>':''}
+      </div>
+      <div class="actions">
+        <button class="btn expand-btn">
+          <span class="icon icon-14" data-icon="chevron_down_20_regular"></span>
+          <span class="btn-label">Expand</span>
+        </button>
+        ${!m.isRead
+          ? `<button class="btn mark-read-btn" data-id="${escapeHtml(m.id)}"><span class="icon icon-14" data-icon="mail_read_20_regular"></span>Mark as read</button>`
+          : `<button class="btn mark-unread-btn" data-id="${escapeHtml(m.id)}"><span class="icon icon-14" data-icon="mail_unread_20_regular"></span>Mark unread</button>`}
+        <a class="btn" href="${owa}" target="_blank" rel="noopener">
+          <span class="icon icon-14" data-icon="open_20_regular"></span>Open in Outlook
+        </a>
+        <a class="btn" href="${replyUrl}" target="_blank" rel="noopener" title="Reply in Outlook web">
+          <span class="icon icon-14" data-icon="arrow_reply_20_regular"></span>Reply
+        </a>
+        <a class="btn" href="${fwdUrl}" target="_blank" rel="noopener" title="Forward in Outlook web">
+          <span class="icon icon-14" data-icon="arrow_forward_20_regular"></span>Forward
+        </a>
+        ${m.hasAttachments? `<a class="btn" href="${owa}" target="_blank" rel="noopener"><span class="icon icon-14" data-icon="attach_20_regular"></span>Attachments</a>`:''}
+      </div>
+      <div class="preview${rtl?' rtl':''}">${highlight(m.preview||'(no preview available)', terms)}
+        <div class="note">Preview only — Open / Reply / Forward all launch Outlook on the web for the live message.</div>
+      </div>
+    </div>`;
+}
+
+function buildThreadEl(thread, sg, terms){
+  const wrap = document.createElement('div');
+  const isSingle = thread.length === 1;
+  const collapsedKey = 'thread:' + (sg.key + '|' + normalizeSubject(thread[0].subject));
+  const startCollapsed = thread.length > 2 && localStorage.getItem(collapsedKey) !== 'open';
+  wrap.className = 'thread' + (isSingle ? ' single' : '') + (startCollapsed && !isSingle ? ' collapsed' : '');
+
+  const latest = thread[thread.length-1];
+  const unread = thread.filter(m=>!m.isRead).length;
+  const high = thread.some(m=>m.importance==='high');
+
+  // Thread head (for multi-msg threads)
+  const head = document.createElement('div');
+  head.className = 'thread-head';
+  const unreadIds = thread.filter(m=>!m.isRead).map(m=>m.id);
+  head.innerHTML = `
+    <span class="icon twirl" data-icon="chevron_down_20_regular"></span>
+    <span class="thread-subject">${highlight(thread[0].subject||'(no subject)', terms)}</span>
+    ${unread? `<span class="badge unread">${unread} new</span>`:''}
+    ${high? `<span class="badge high"><span class="icon icon-14" data-icon="important_20_filled"></span></span>`:''}
+    <span class="thread-count">${thread.length} msg</span>
+    ${unread? `<button class="btn thread-mark-read" style="padding:3px 8px;font-size:11px" title="Mark all ${unread} as read"><span class="icon icon-14" data-icon="mail_read_20_regular"></span>Mark all read</button>`:''}
+    <span class="thread-meta">${new Date(latest.date).toLocaleString()}</span>
+  `;
+  head.addEventListener('click', (ev)=>{
+    if (ev.target.closest('.thread-mark-read')){
+      ev.stopPropagation();
+      markAsRead(unreadIds, true);
+      return;
+    }
+    wrap.classList.toggle('collapsed');
+    const open = !wrap.classList.contains('collapsed');
+    localStorage.setItem(collapsedKey, open ? 'open' : 'closed');
+  });
+  wrap.appendChild(head);
+
+  const body = document.createElement('div');
+  body.className = 'thread-body';
+  for (const m of thread){
+    const mw = document.createElement('div');
+    mw.className = isSingle ? 'msg' : 'msg-mini';
+    mw.innerHTML = `
+      <div class="${isSingle ? 'msg-head' : 'msg-mini-head'}">
+        <span class="who">${escapeHtml(sg.name)}</span>
+        <span>${new Date(m.date).toLocaleString()}</span>
+      </div>
+      ${buildBubbleHTML(m, terms, !isSingle)}`;
+    mw.querySelector('.expand-btn').addEventListener('click', (ev)=>{
+      const btn = ev.currentTarget;
+      const p = mw.querySelector('.preview');
+      p.classList.toggle('open');
+      const open = p.classList.contains('open');
+      btn.querySelector('.btn-label').textContent = open ? 'Collapse' : 'Expand';
+      const chev = btn.querySelector('[data-icon]');
+      chev.dataset.icon = open ? 'chevron_up_20_regular' : 'chevron_down_20_regular';
+      chev.removeAttribute('data-icon-loaded');
+      renderIcons(btn);
+    });
+    const mrBtn = mw.querySelector('.mark-read-btn');
+    if (mrBtn) mrBtn.addEventListener('click', ()=> markAsRead(mrBtn.dataset.id, true));
+    const muBtn = mw.querySelector('.mark-unread-btn');
+    if (muBtn) muBtn.addEventListener('click', ()=> markAsRead(muBtn.dataset.id, false));
+    body.appendChild(mw);
+  }
+  wrap.appendChild(body);
+  return wrap;
+}
+
+// ---------- Toasts ----------
+function toast(msg, kind){
+  const t = document.createElement('div');
+  t.className = 'toast' + (kind ? ' '+kind : '');
+  t.textContent = msg;
+  document.getElementById('toasts').appendChild(t);
+  setTimeout(()=>{ t.style.opacity='0'; t.style.transition='opacity .2s'; }, 2500);
+  setTimeout(()=> t.remove(), 2800);
+}
+
+// ---------- Auth / API ----------
+let authStatus = { signedIn: false };
+let markMode = localStorage.getItem('markMode') || 'local'; // 'local' | 'backend'
+
+async function checkAuth(){
+  try {
+    const r = await fetch('/api/auth-status');
+    authStatus = await r.json();
+    updateBackendStatus();
+    if (markMode === 'backend' && !authStatus.signedIn && authStatus.prompt){
+      updateSigninBanner(authStatus.prompt);
+    } else if (authStatus.signedIn){
+      updateSigninBanner();
+    }
+  } catch {}
+}
+function updateBackendStatus(){
+  const el = document.getElementById('backend-status');
+  if (!el) return;
+  if (authStatus.signedIn){
+    el.innerHTML = `<span class="dot ok"></span>Signed in as <span class="who">${escapeHtml(authStatus.account||'')}</span>`;
+  } else if (authStatus.prompt){
+    el.innerHTML = `<span class="dot err"></span>Sign-in in progress — see banner`;
+  } else {
+    el.innerHTML = `<span class="dot"></span>Not signed in`;
+  }
+}
+function updateSigninBanner(prompt, error){
+  const b = document.getElementById('signin-banner');
+  if (!b) return;
+  if (markMode !== 'backend'){ b.classList.remove('show','error'); b.innerHTML=''; return; }
+  if (authStatus.signedIn){ b.classList.remove('show','error'); b.innerHTML=''; return; }
+  if (error){
+    b.classList.add('show','error');
+    b.innerHTML = `<div class="title"><span class="icon icon-16" data-icon="error_circle_20_filled"></span>Sign-in failed</div>
+      <div>${escapeHtml(error)}</div>`;
+    renderIcons(b);
+    return;
+  }
+  if (prompt){
+    b.classList.add('show'); b.classList.remove('error');
+    b.innerHTML = `<div class="title"><span class="icon icon-16" data-icon="key_20_regular"></span>One-time sign-in needed for live Mark as Read</div>
+      <div>Go to <a href="${escapeHtml(prompt.verification_uri)}" target="_blank">${escapeHtml(prompt.verification_uri)}</a> and enter:</div>
+      <div class="code">${escapeHtml(prompt.user_code)}</div>
+      <div class="small">If your tenant doesn't allow this, switch to <b>Local only</b> in Settings ⚙️ — that mode never touches Exchange.</div>`;
+    renderIcons(b);
+  } else {
+    b.classList.remove('show','error');
+  }
+}
+async function ensureSignedIn(){
+  await checkAuth();
+  if (authStatus.signedIn) return true;
+  const r = await fetch('/api/sign-in', {method:'POST'});
+  const d = await r.json();
+  if (d.prompt){
+    updateSigninBanner(d.prompt);
+    toast('Sign in via banner to enable live Mark as Read', 'error');
+  }
+  for (let i = 0; i < 240; i++){
+    await new Promise(f => setTimeout(f, 1500));
+    await checkAuth();
+    if (authStatus.signedIn){
+      updateSigninBanner();
+      toast('Signed in as ' + (authStatus.account||''), 'success');
+      return true;
+    }
+  }
+  return false;
+}
+
+async function markAsRead(ids, isRead=true){
+  if (!Array.isArray(ids)) ids = [ids];
+
+  if (markMode === 'local'){
+    // Local-only: optimistically update UI + persist to local JSON via the no-auth endpoint
+    const set = new Set(ids);
+    for (const e of emails){ if (set.has(e.id)) e.isRead = isRead; }
+    renderAll();
+    try {
+      await fetch('/api/local-mark', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ids, isRead})
+      });
+      toast(`Marked ${ids.length} ${isRead?'read':'unread'} (local only)`, 'success');
+    } catch (e){ toast('Local cache update failed: '+e, 'error'); }
+    return true;
+  }
+
+  // Backend mode
+  const ok = await ensureSignedIn();
+  if (!ok){ toast('Sign-in required for live sync', 'error'); return false; }
+  try {
+    const r = await fetch('/api/mark-read', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ids, isRead})
+    });
+    const d = await r.json();
+    if (!d.ok){ toast('Graph reported failure', 'error'); return false; }
+    const set = new Set(ids);
+    for (const e of emails){ if (set.has(e.id)) e.isRead = isRead; }
+    toast(`Marked ${ids.length} ${isRead?'read':'unread'} in Exchange`, 'success');
+    renderAll();
+    return true;
+  } catch (e){ toast('Network error: '+e, 'error'); return false; }
+}
+
+// ---------- Settings drawer ----------
+function openSettings(){
+  document.getElementById('settings-backdrop').classList.add('show');
+  document.getElementById('settings-drawer').classList.add('show');
+  document.querySelectorAll('input[name=markmode]').forEach(r => r.checked = (r.value === markMode));
+  document.querySelectorAll('.opt[data-mode]').forEach(o => o.classList.toggle('active', o.dataset.mode === markMode));
+  applyDensity(density);
+  applyAutoRefresh(autoRefreshMin);
+  checkAuth();
+  fetch('/api/auth-status').then(r=>r.json()).then(d => {
+    document.getElementById('diag').textContent = JSON.stringify({
+      backendUp: true, authStatus: d, markMode, viewMode, density, autoRefresh: autoRefreshMin,
+      emails: emails.length, domains: domainGroups.length, senders: senderGroups.length,
+      pinned: pinned.size, ownDomain: [..._ownDomains||[]]
+    }, null, 2);
+  }).catch(()=>{
+    document.getElementById('diag').textContent = 'Backend offline.';
+  });
+}
+function closeSettings(){
+  document.getElementById('settings-backdrop').classList.remove('show');
+  document.getElementById('settings-drawer').classList.remove('show');
+}
+document.getElementById('settings-toggle').addEventListener('click', openSettings);
+document.getElementById('settings-close').addEventListener('click', closeSettings);
+document.getElementById('settings-backdrop').addEventListener('click', closeSettings);
+document.querySelectorAll('input[name=markmode]').forEach(r => r.addEventListener('change', ()=>{
+  markMode = r.value;
+  localStorage.setItem('markMode', markMode);
+  document.querySelectorAll('.opt').forEach(o => o.classList.toggle('active', o.dataset.mode === markMode));
+  toast(markMode === 'local' ? 'Switched to local-only mode' : 'Switched to backend (Graph) mode', 'success');
+  // Hide any leftover sign-in banner when going local
+  if (markMode === 'local') updateSigninBanner();
+  // Re-render to reflect any pending state
+  renderAll();
+}));
+document.getElementById('backend-signout-btn').addEventListener('click', async ()=>{
+  await fetch('/api/sign-out', {method:'POST'});
+  authStatus = {signedIn:false};
+  updateBackendStatus();
+  toast('Signed out', 'success');
+});
+
+// ---------- Bulk action bar ----------
+function updateBulkbar(){
+  const bar = document.getElementById('bulkbar');
+  const senderKeys = [...selected].filter(k=>k.startsWith('sender:')).map(k=>k.slice(7));
+  document.getElementById('bulk-count').textContent = selected.size + ' selected';
+  bar.classList.toggle('show', selected.size > 0);
+}
+function selectedSenderKeys(){ return [...selected].filter(k=>k.startsWith('sender:')).map(k=>k.slice(7)); }
+function selectedMsgIds(){
+  const keys = selectedSenderKeys();
+  if (!keys.length) return [];
+  const keySet = new Set(keys);
+  return emails.filter(e => keySet.has((e.from||'').toLowerCase())).map(e=>e.id);
+}
+document.getElementById('bulk-read').addEventListener('click', ()=>{
+  const ids = selectedMsgIds().filter(id => emails.find(e=>e.id===id && !e.isRead));
+  if (!ids.length){ toast('Nothing to mark', 'error'); return; }
+  markAsRead(ids, true).then(()=>{ selected.clear(); updateBulkbar(); });
+});
+document.getElementById('bulk-unread').addEventListener('click', ()=>{
+  const ids = selectedMsgIds().filter(id => emails.find(e=>e.id===id && e.isRead));
+  if (!ids.length){ toast('Nothing to mark', 'error'); return; }
+  markAsRead(ids, false).then(()=>{ selected.clear(); updateBulkbar(); });
+});
+document.getElementById('bulk-pin').addEventListener('click', ()=>{
+  for (const k of selected){
+    const senderKey = k.slice(7);
+    togglePin('sender', senderKey);
+  }
+  selected.clear();
+  updateBulkbar();
+  renderAll();
+  toast('Toggled pin on selection', 'success');
+});
+document.getElementById('bulk-clear').addEventListener('click', ()=>{
+  selected.clear();
+  document.querySelectorAll('.row.selected').forEach(r=>r.classList.remove('selected'));
+  document.querySelectorAll('.sel-check:checked').forEach(c=>c.checked=false);
+  updateBulkbar();
+});
+
+// ---------- Density ----------
+function applyDensity(d){
+  density = d;
+  localStorage.setItem('density', d);
+  document.body.classList.toggle('density-compact', d === 'compact');
+  document.querySelectorAll('input[name=density]').forEach(r => r.checked = (r.value === d));
+  document.querySelectorAll('.opt[data-density]').forEach(o => o.classList.toggle('active', o.dataset.density === d));
+}
+document.querySelectorAll('input[name=density]').forEach(r => r.addEventListener('change', ()=> applyDensity(r.value)));
+applyDensity(density);
+
+// ---------- Auto-refresh ----------
+let autoRefreshTimer = null;
+function applyAutoRefresh(v){
+  autoRefreshMin = v;
+  localStorage.setItem('autoRefresh', v);
+  document.querySelectorAll('input[name=autorefresh]').forEach(r => r.checked = (r.value === v));
+  document.querySelectorAll('.opt[data-autorefresh]').forEach(o => o.classList.toggle('active', o.dataset.autorefresh === v));
+  if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+  if (v !== 'off' && markMode === 'backend'){
+    const ms = parseInt(v, 10) * 60_000;
+    autoRefreshTimer = setInterval(async ()=>{
+      if (!authStatus.signedIn) return;
+      const prev = emails.length;
+      try {
+        const r = await fetch('/api/refresh', {method:'POST'});
+        if (r.ok){
+          await loadData();
+          const diff = emails.length - prev;
+          if (diff > 0) toast(`Auto-refresh: ${diff} new message${diff===1?'':'s'}`, 'success');
+        }
+      } catch {}
+    }, ms);
+  }
+}
+document.querySelectorAll('input[name=autorefresh]').forEach(r => r.addEventListener('change', ()=> applyAutoRefresh(r.value)));
+
+// ---------- Responsive ----------
+document.getElementById('domain-toggle').addEventListener('click', ()=>{
+  document.querySelector('.domain-pane')?.classList.toggle('show');
+});
+
+// ---------- Keyboard nav ----------
+const kbdHelp = document.getElementById('kbd-help');
+let gPrefix = false; gPrefixTimer = null;
+function listRows(){
+  // Whatever rows are visible in pane 2 (senders) and pane 1 (domains in domain mode)
+  // Prefer pane 2 senders if a domain is selected
+  if (activeDomain || viewMode === 'contacts'){
+    return [...document.querySelectorAll('#senders .row')];
+  }
+  return [...document.querySelectorAll('#domains .row')];
+}
+function focusedRowIndex(){
+  const rows = listRows();
+  const active = document.querySelector('.row.active');
+  return rows.indexOf(active);
+}
+function selectRowAt(i){
+  const rows = listRows();
+  if (!rows.length) return;
+  i = Math.max(0, Math.min(rows.length-1, i));
+  rows[i].click();
+  rows[i].scrollIntoView({block:'nearest'});
+}
+document.addEventListener('keydown', (e)=>{
+  // Ignore when typing
+  const tag = (document.activeElement?.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea'){
+    if (e.key === 'Escape'){ document.activeElement.blur(); }
+    return;
+  }
+  // Ctrl+K / / handled separately
+  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k'){
+    e.preventDefault(); searchEl.focus(); searchEl.select(); return;
+  }
+  if (e.key === '/' && !gPrefix){ e.preventDefault(); searchEl.focus(); return; }
+  if (e.key === '?'){ kbdHelp.classList.toggle('show'); return; }
+  if (e.key === 'Escape'){ kbdHelp.classList.remove('show'); closeSettings(); return; }
+
+  // G-prefix combos
+  if (gPrefix){
+    if (e.key === 'c'){ applyMode('contacts'); gPrefix=false; return; }
+    if (e.key === 'd'){ applyMode('domains'); gPrefix=false; return; }
+    gPrefix = false;
+  }
+  if (e.key === 'g'){
+    gPrefix = true;
+    clearTimeout(gPrefixTimer);
+    gPrefixTimer = setTimeout(()=> gPrefix=false, 1200);
+    return;
+  }
+
+  if (e.key === 'j' || e.key === 'ArrowDown'){
+    e.preventDefault();
+    selectRowAt(focusedRowIndex() + 1);
+  } else if (e.key === 'k' || e.key === 'ArrowUp'){
+    e.preventDefault();
+    selectRowAt(focusedRowIndex() - 1);
+  } else if (e.key === 'Enter'){
+    const active = document.querySelector('.row.active');
+    if (active) active.click();
+  } else if (e.key === 'e' || e.key === 'E'){
+    if (e.shiftKey){
+      // Expand all
+      document.querySelectorAll('#messages .preview').forEach(p=>p.classList.add('open'));
+    } else {
+      // Expand current msg (first bubble)
+      const first = document.querySelector('#messages .preview');
+      if (first) first.classList.toggle('open');
+    }
+  } else if (e.key === 'r' || e.key === 'R'){
+    // Mark current sender's unread msgs as read
+    if (!activeSender) return;
+    const dom = domainGroups.find(d => d.domain === activeDomain);
+    if (!dom) return;
+    const sg = dom.senders.find(s => s.key === activeSender);
+    const ids = sg ? sg.messages.filter(m=>!m.isRead).map(m=>m.id) : [];
+    if (ids.length) markAsRead(ids, true);
+  } else if (e.key === 'u' || e.key === 'U'){
+    if (!activeSender) return;
+    const dom = domainGroups.find(d => d.domain === activeDomain);
+    if (!dom) return;
+    const sg = dom.senders.find(s => s.key === activeSender);
+    const ids = sg ? sg.messages.filter(m=>m.isRead).map(m=>m.id) : [];
+    if (ids.length) markAsRead(ids, false);
+  } else if (e.key === 'p' || e.key === 'P'){
+    // Pin current sender or domain
+    if (activeSender) togglePin('sender', activeSender);
+    else if (activeDomain) togglePin('domain', activeDomain);
+    renderAll();
+  } else if (e.key === 'x' || e.key === 'X'){
+    // Toggle selection on current row
+    const active = document.querySelector('.row.active');
+    if (active) active.querySelector('.sel-check')?.click();
+  }
+});
+
+// ---------- View mode ----------
+function applyMode(mode){
+  viewMode = mode;
+  localStorage.setItem('viewMode', mode);
+  document.querySelector('.app').setAttribute('data-mode', mode);
+  document.getElementById('mode-contacts').classList.toggle('active', mode === 'contacts');
+  document.getElementById('mode-domains').classList.toggle('active', mode === 'domains');
+  // Reset selection when switching modes for clarity
+  if (mode === 'contacts'){
+    activeDomain = null; // ignore domain scoping
+  }
+  activeSender = null;
+  renderAll();
+}
+function renderAll(){
+  if (viewMode === 'domains') renderDomains();
+  renderSenders();
+  renderMessages();
+}
+document.getElementById('mode-contacts').addEventListener('click', ()=> applyMode('contacts'));
+document.getElementById('mode-domains').addEventListener('click', ()=> applyMode('domains'));
+
+// ---------- Search ----------
+const searchEl = document.getElementById('search');
+const searchWrap = document.getElementById('search-wrap');
+const searchClear = document.getElementById('search-clear');
+let searchDebounce = null;
+searchEl.addEventListener('input', (e)=>{
+  query = e.target.value;
+  searchWrap.classList.toggle('has-text', !!query);
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(()=>{ renderAll(); }, 80);
+});
+searchClear.addEventListener('click', (e)=>{
+  e.preventDefault();
+  searchEl.value = ''; query = '';
+  searchWrap.classList.remove('has-text');
+  renderAll();
+  searchEl.focus();
+});
+document.addEventListener('keydown', (e)=>{
+  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k'){
+    e.preventDefault(); searchEl.focus(); searchEl.select();
+  } else if (e.key === 'Escape' && document.activeElement === searchEl){
+    searchClear.click();
+  }
+});
+
+// ---------- Filters ----------
+document.querySelectorAll('#filters .pill').forEach(p => p.addEventListener('click', ()=>{
+  document.querySelectorAll('#filters .pill').forEach(x=>x.classList.remove('active'));
+  p.classList.add('active');
+  filter = p.dataset.filter;
+  renderAll();
+}));
+
+// ---------- Back button ----------
+document.getElementById('back-btn').addEventListener('click', ()=>{
+  activeDomain = null;
+  activeSender = null;
+  renderAll();
+});
+
+// ---------- Refresh ----------
+let lastRefreshIso = null;
+function updateRefreshMeta(){
+  const meta = document.getElementById('refresh-meta');
+  if (!lastRefreshIso){ meta.textContent = ''; return; }
+  meta.innerHTML = `Inbox refreshed <span class="when">${fmtRefreshed(lastRefreshIso)}</span>
+    <span class="hint">Click ↻ to re-read disk · ask Clawpilot to pull new mail from Exchange</span>`;
+}
+async function loadData(){
+  const btn = document.getElementById('refresh-btn');
+  btn.classList.add('spinning');
+  try {
+    let r = await fetch('inbox-data.json?ts=' + Date.now());
+    if (!r.ok) r = await fetch('inbox-data.sample.json?ts=' + Date.now());
+    const payload = await r.json();
+    // Support both {refreshedAt, emails:[...]} and bare-array shapes
+    const raw = Array.isArray(payload) ? payload : (payload.emails || []);
+    lastRefreshIso = (payload.refreshedAt) || new Date().toISOString();
+
+    const seen = new Set();
+    emails = [];
+    for (const e of raw){ if (e.id && !seen.has(e.id)){ seen.add(e.id); emails.push(e); } }
+    emails.sort((a,b)=> new Date(b.date) - new Date(a.date));
+
+    const sMap = new Map();
+    for (const e of emails){
+      const k = (e.from||'unknown').toLowerCase();
+      if (!sMap.has(k)) sMap.set(k, {key:k, from:e.from, name:senderName(e), messages:[]});
+      sMap.get(k).messages.push(e);
+    }
+    senderGroups = [...sMap.values()];
+
+    const dMap = new Map();
+    for (const sg of senderGroups){
+      const d = domainOf(sg.from);
+      if (!dMap.has(d)) dMap.set(d, {domain:d, senders:[]});
+      dMap.get(d).senders.push(sg);
+    }
+    domainGroups = [...dMap.values()];
+    for (const d of domainGroups){
+      d.senders.sort((a,b)=> new Date(b.messages[0].date) - new Date(a.messages[0].date));
+    }
+    _ownDomains = null; // recompute on next access
+    updateRefreshMeta();
+    renderAll();
+  } catch (err){
+    document.getElementById('refresh-meta').innerHTML = `<span style="color:var(--high)">Failed to load: ${err}</span>`;
+  } finally {
+    setTimeout(()=>btn.classList.remove('spinning'), 400);
+  }
+}
+document.getElementById('refresh-btn').addEventListener('click', async ()=>{
+  const btn = document.getElementById('refresh-btn');
+  btn.classList.add('spinning');
+  if (markMode === 'backend'){
+    let r = await fetch('/api/refresh', {method:'POST'});
+    if (r.status === 401){
+      const ok = await ensureSignedIn();
+      if (ok) r = await fetch('/api/refresh', {method:'POST'});
+    }
+    if (r && r.ok){
+      const d = await r.json();
+      toast(`Fetched ${d.count} messages from Exchange`, 'success');
+    } else {
+      toast('Live refresh failed — reloaded from disk', 'error');
+    }
+  } else {
+    toast('Reloaded local cache · ask Clawpilot to fetch new mail', 'success');
+  }
+  await loadData();
+  btn.classList.remove('spinning');
+});
+// Auto-update relative timestamp every minute
+setInterval(updateRefreshMeta, 60_000);
+
+// ---------- Bootstrap ----------
+// Don't auto-trigger sign-in — that only happens when the user clicks "Mark as read" in backend mode.
+checkAuth();
+loadData().then(()=>{
+  applyMode(viewMode);
+  renderIcons();
+});
+
+renderIcons();
+</script>
+</body>
+</html>
+

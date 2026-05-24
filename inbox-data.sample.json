@@ -1,0 +1,66 @@
+{
+  "refreshedAt": "2026-05-24T09:00:00Z",
+  "count": 6,
+  "emails": [
+    {
+      "id": "demo-1",
+      "subject": "Welcome to Inbox Chat",
+      "from": "alex.tanaka@contoso.com",
+      "date": "2026-05-24T08:50:00Z",
+      "isRead": false,
+      "hasAttachments": false,
+      "importance": "normal",
+      "preview": "Hey! This is a sample message so the GitHub Pages demo renders. To see your real mail, run the local Flask backend and the Mark-as-Read works against your mailbox."
+    },
+    {
+      "id": "demo-2",
+      "subject": "Re: Welcome to Inbox Chat",
+      "from": "alex.tanaka@contoso.com",
+      "date": "2026-05-24T09:05:00Z",
+      "isRead": false,
+      "hasAttachments": false,
+      "importance": "high",
+      "preview": "Quick follow-up — try clicking the chat icon, then the @ icon to flip between contacts view and domain view."
+    },
+    {
+      "id": "demo-3",
+      "subject": "[EXTERNAL] שלום מבחוץ",
+      "from": "noa@example.co.il",
+      "date": "2026-05-23T14:20:00Z",
+      "isRead": false,
+      "hasAttachments": true,
+      "importance": "normal",
+      "preview": "הודעה בעברית כדי להדגים את התמיכה ב-RTL. הבועה תוצג מימין לשמאל באופן אוטומטי."
+    },
+    {
+      "id": "demo-4",
+      "subject": "Weekly digest",
+      "from": "notifications@fabrikam.com",
+      "date": "2026-05-22T16:00:00Z",
+      "isRead": true,
+      "hasAttachments": false,
+      "importance": "normal",
+      "preview": "Your weekly summary. (This sender is auto-detected as a bot and hidden when you toggle the 'People' filter.)"
+    },
+    {
+      "id": "demo-5",
+      "subject": "Lunch tomorrow?",
+      "from": "sam.lee@contoso.com",
+      "date": "2026-05-22T11:30:00Z",
+      "isRead": true,
+      "hasAttachments": false,
+      "importance": "normal",
+      "preview": "Pizza place at 12:30?"
+    },
+    {
+      "id": "demo-6",
+      "subject": "Q2 review pack",
+      "from": "priya@fabrikam.com",
+      "date": "2026-05-21T09:15:00Z",
+      "isRead": false,
+      "hasAttachments": true,
+      "importance": "high",
+      "preview": "Attached: Q2 metrics deck. Please review by Friday."
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.17",
+  "version": "1.0.0",
+  "id": "8f5c2a4e-3b1d-4c6f-9a7e-1234567890ab",
+  "packageName": "com.itziktzadaka.inboxchat",
+  "developer": {
+    "name": "Itzik Tzadaka",
+    "websiteUrl": "https://example.com",
+    "privacyUrl": "https://example.com/privacy",
+    "termsOfUseUrl": "https://example.com/terms"
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "name": {
+    "short": "Inbox Chat",
+    "full": "Inbox · Chat View"
+  },
+  "description": {
+    "short": "Your Outlook inbox as a Teams-style chat list.",
+    "full": "Browse your Outlook mail as conversations grouped by sender or domain. Threading, search, Mark as Read, Reply/Forward via Outlook web, light/dark themes, RTL support, keyboard navigation, and pinned VIPs. Works in local-only mode (no extra permissions) or with optional Microsoft Graph integration."
+  },
+  "accentColor": "#4b53bc",
+  "staticTabs": [
+    {
+      "entityId": "inbox",
+      "name": "Inbox",
+      "contentUrl": "{{HOST_URL}}/inbox-chat.html?host=teams",
+      "websiteUrl": "{{HOST_URL}}/inbox-chat.html",
+      "scopes": ["personal"]
+    }
+  ],
+  "permissions": ["identity", "messageTeamMembers"],
+  "validDomains": [
+    "{{HOST_DOMAIN}}",
+    "cdn.jsdelivr.net",
+    "outlook.office.com",
+    "login.microsoft.com",
+    "login.microsoftonline.com"
+  ]
+}
