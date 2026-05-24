@@ -27,14 +27,14 @@
     {
       "entityId": "inbox",
       "name": "Inbox",
-      "contentUrl": "https://YOUR-TUNNEL.example.com/inbox-chat.html?host=teams",
-      "websiteUrl": "https://YOUR-TUNNEL.example.com/inbox-chat.html",
+      "contentUrl": "https://itziktdk.github.io/inbox-chat/inbox-chat.html?host=teams",
+      "websiteUrl": "https://itziktdk.github.io/inbox-chat/inbox-chat.html",
       "scopes": ["personal"]
     }
   ],
   "permissions": ["identity", "messageTeamMembers"],
   "validDomains": [
-    "your-tunnel.example.com",
+    "itziktdk.github.io",
     "cdn.jsdelivr.net",
     "outlook.office.com",
     "login.microsoft.com",
