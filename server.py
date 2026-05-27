@@ -26,6 +26,51 @@ CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
 HERE = Path(__file__).resolve().parent
 DATA_PATH = HERE / "inbox-data.json"
 
+# ---- BYO token (no app registration needed) ----
+BYO_TOKEN_PATH = Path.home() / ".cache" / "inbox-app-byotoken.json"
+def _byo_save(token: str, expires_iso: str | None = None, source: str = "paste"):
+    BYO_TOKEN_PATH.write_text(json.dumps({"token": token, "expires": expires_iso, "source": source}), encoding="utf-8")
+def _byo_load():
+    if not BYO_TOKEN_PATH.exists(): return None
+    try: return json.loads(BYO_TOKEN_PATH.read_text(encoding="utf-8"))
+    except Exception: return None
+def _byo_clear():
+    if BYO_TOKEN_PATH.exists(): BYO_TOKEN_PATH.unlink()
+
+def _try_az_cli_token():
+    """Try to get a Graph token via Azure CLI's existing SSO. Returns (token, expires_iso) or (None, None)."""
+    import subprocess, shutil
+    az = shutil.which("az")
+    if not az: return None, None
+    try:
+        out = subprocess.run(
+            [az, "account", "get-access-token", "--resource", "https://graph.microsoft.com", "-o", "json"],
+            capture_output=True, text=True, timeout=15
+        )
+        if out.returncode != 0: return None, None
+        d = json.loads(out.stdout)
+        return d.get("accessToken"), d.get("expiresOn")
+    except Exception:
+        return None, None
+
+def _try_msgraph_ps_token():
+    """Try to get a Graph token via Microsoft.Graph PowerShell if user has connected."""
+    import subprocess, shutil
+    pwsh = shutil.which("pwsh") or shutil.which("powershell")
+    if not pwsh: return None, None
+    try:
+        out = subprocess.run(
+            [pwsh, "-NoProfile", "-Command",
+             "try { (Get-MgContext).AccessToken } catch { '' }"],
+            capture_output=True, text=True, timeout=15
+        )
+        tok = (out.stdout or "").strip()
+        return (tok, None) if tok and tok.count(".") == 2 else (None, None)
+    except Exception:
+        return None, None
+
+
+
 # Status the browser can poll while a device-code flow is in progress
 device_state = {"prompt": None}
 
@@ -74,6 +119,17 @@ def _device_flow_token():
     return result.get("access_token"), result
 
 def get_token():
+    # 1. BYO token (manual paste) — try first since it's an explicit user choice
+    byo = _byo_load()
+    if byo and byo.get("token"):
+        return byo["token"], None
+    # 2. Azure CLI SSO
+    tok, _ = _try_az_cli_token()
+    if tok: return tok, None
+    # 3. Microsoft.Graph PowerShell
+    tok, _ = _try_msgraph_ps_token()
+    if tok: return tok, None
+    # 4. MSAL device-code (the original path)
     token, _ = _silent_token()
     if token:
         return token, None
@@ -81,6 +137,21 @@ def get_token():
     if token:
         return token, None
     return None, err
+
+def _probe_byo():
+    """Return what auth sources are currently available without performing any action."""
+    import shutil
+    byo = _byo_load()
+    return {
+        "byo": {
+            "configured": bool(byo and byo.get("token")),
+            "source": (byo or {}).get("source"),
+            "expires": (byo or {}).get("expires"),
+        },
+        "azCli": {"installed": bool(shutil.which("az"))},
+        "msgraphPs": {"installed": bool(shutil.which("pwsh") or shutil.which("powershell"))},
+        "msal": {"signedIn": bool(_app().get_accounts())},
+    }
 
 # ---------------- Flask ----------------
 app = Flask(__name__, static_folder=str(HERE), static_url_path="")
@@ -97,9 +168,43 @@ def static_proxy(p):
 def auth_status():
     a = _app()
     accounts = a.get_accounts()
+    sources = _probe_byo()
+    response = {"signedIn": bool(accounts), "sources": sources}
     if accounts:
-        return jsonify({"signedIn": True, "account": accounts[0].get("username")})
-    return jsonify({"signedIn": False, "prompt": device_state["prompt"]})
+        response["account"] = accounts[0].get("username")
+    elif sources["byo"]["configured"]:
+        response["signedIn"] = True
+        response["account"] = "(BYO token)"
+    elif sources["azCli"]["installed"]:
+        tok, _ = _try_az_cli_token()
+        if tok:
+            response["signedIn"] = True
+            response["account"] = "(Azure CLI SSO)"
+    response["prompt"] = device_state["prompt"]
+    return jsonify(response)
+
+@app.route("/api/byo-token", methods=["POST"])
+def byo_token_set():
+    body = request.get_json(silent=True) or {}
+    tok = (body.get("token") or "").strip()
+    # Strip "Bearer " prefix if pasted
+    if tok.lower().startswith("bearer "):
+        tok = tok[7:].strip()
+    if tok.count(".") != 2:
+        return jsonify({"error": "Not a valid JWT (expected 3 dot-separated parts)"}), 400
+    # Verify against Graph
+    r = requests.get("https://graph.microsoft.com/v1.0/me",
+                     headers={"Authorization": f"Bearer {tok}"}, timeout=20)
+    if not r.ok:
+        return jsonify({"error": "Graph rejected token", "status": r.status_code, "body": r.text[:300]}), 401
+    _byo_save(tok, source=body.get("source") or "paste")
+    me = r.json()
+    return jsonify({"ok": True, "user": me.get("userPrincipalName") or me.get("mail")})
+
+@app.route("/api/byo-token", methods=["DELETE"])
+def byo_token_clear():
+    _byo_clear()
+    return jsonify({"ok": True})
 
 @app.route("/api/sign-in", methods=["POST"])
 def sign_in():
@@ -122,6 +227,31 @@ def sign_out():
     if CACHE_PATH.exists():
         CACHE_PATH.unlink()
     return jsonify({"ok": True})
+
+@app.route("/api/local-mark", methods=["POST"])
+def local_mark():
+    """Mark messages read/unread in the local JSON cache only (no Graph call).
+    Used when the user has integration disabled."""
+    body = request.get_json(silent=True) or {}
+    ids = body.get("ids") or ([body.get("id")] if body.get("id") else [])
+    is_read = bool(body.get("isRead", True))
+    if not ids:
+        return jsonify({"error": "no ids"}), 400
+    try:
+        data = json.loads(DATA_PATH.read_text(encoding="utf-8")) if DATA_PATH.exists() else {"emails": []}
+        emails = data.get("emails", data) if isinstance(data, dict) else data
+        id_set = set(ids)
+        count = 0
+        for e in emails:
+            if e.get("id") in id_set:
+                e["isRead"] = is_read
+                count += 1
+        if isinstance(data, dict): data["emails"] = emails
+        else: data = emails
+        DATA_PATH.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        return jsonify({"ok": True, "updated": count})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 @app.route("/api/mark-read", methods=["POST"])
 def mark_read():
@@ -209,3 +339,4 @@ def refresh():
 if __name__ == "__main__":
     print(f"Inbox app serving on http://localhost:8765  (folder: {HERE})", flush=True)
     app.run(host="127.0.0.1", port=8765, threaded=True)
+

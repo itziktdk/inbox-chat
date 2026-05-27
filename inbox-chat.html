@@ -473,6 +473,31 @@
     </div>
 
     <div class="settings-section">
+      <h3>Token sources (no app registration)</h3>
+      <div class="desc">Bypass MSAL device-code by reusing a token from a pre-consented first-party Microsoft app. None of these require your tenant admin to register anything new.</div>
+
+      <div id="source-list" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
+
+      <div style="border:1px solid var(--border);border-radius:8px;padding:12px">
+        <div style="font-weight:600;font-size:13px;color:var(--text-strong);margin-bottom:6px">Bring Your Own Token</div>
+        <div style="font-size:11px;color:var(--muted);line-height:1.5;margin-bottom:8px">
+          Paste a Microsoft Graph access token with <code>Mail.ReadWrite</code> scope. Easiest sources:
+          <ul style="margin:4px 0;padding-left:18px">
+            <li><a href="https://developer.microsoft.com/en-us/graph/graph-explorer" target="_blank">Graph Explorer</a> — sign in, click your avatar, copy "Access token"</li>
+            <li><a href="https://login.microsoftonline.com/common/oauth2/v2.0/devicecode" target="_blank">Device-code flow</a> via Postman</li>
+            <li>If you have Azure CLI installed: <code>az account get-access-token --resource https://graph.microsoft.com</code></li>
+          </ul>
+        </div>
+        <textarea id="byo-token-input" rows="3" placeholder="eyJ0eXAiOi..." style="width:100%;font-family:'Consolas',monospace;font-size:11px;background:var(--search-bg);border:1px solid var(--border);border-radius:4px;padding:6px;color:var(--text);resize:vertical;box-sizing:border-box"></textarea>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          <button class="btn primary" id="byo-save-btn"><span class="icon icon-14" data-icon="key_20_regular"></span>Verify &amp; save</button>
+          <button class="btn" id="byo-clear-btn"><span class="icon icon-14" data-icon="dismiss_20_regular"></span>Clear</button>
+        </div>
+        <div id="byo-status" style="font-size:11px;margin-top:6px"></div>
+      </div>
+    </div>
+
+    <div class="settings-section">
       <h3>Density</h3>
       <div class="desc">Compact mode shrinks rows and bubbles to fit more on screen.</div>
       <label class="opt" data-density="comfortable">
@@ -1285,6 +1310,18 @@ function updateBackendStatus(){
   } else {
     el.innerHTML = `<span class="dot"></span>Not signed in`;
   }
+  // Also render token-source diagnostic list
+  const list = document.getElementById('source-list');
+  if (list && authStatus.sources){
+    const s = authStatus.sources;
+    const row = (ok, label, detail) =>
+      `<div class="status-row"><span class="dot ${ok?'ok':''}"></span>${label}${detail?` <span style="opacity:.7">— ${escapeHtml(detail)}</span>`:''}</div>`;
+    list.innerHTML =
+      row(s.byo.configured, 'Bring-Your-Own token', s.byo.configured ? 'active' : 'not set') +
+      row(s.azCli.installed, 'Azure CLI', s.azCli.installed ? 'available — will be used if no BYO token' : 'not installed') +
+      row(s.msal.signedIn, 'MSAL device-code', s.msal.signedIn ? 'cached' : 'not signed in') +
+      row(s.msgraphPs.installed, 'Microsoft.Graph PowerShell', s.msgraphPs.installed ? 'available' : 'not installed');
+  }
 }
 function updateSigninBanner(prompt, error){
   const b = document.getElementById('signin-banner');
@@ -1407,6 +1444,43 @@ document.getElementById('backend-signout-btn').addEventListener('click', async (
   authStatus = {signedIn:false};
   updateBackendStatus();
   toast('Signed out', 'success');
+});
+
+// ---------- BYO token ----------
+document.getElementById('byo-save-btn').addEventListener('click', async ()=>{
+  const ta = document.getElementById('byo-token-input');
+  const status = document.getElementById('byo-status');
+  const tok = ta.value.trim();
+  if (!tok){ status.innerHTML = '<span style="color:var(--high)">Paste a token first.</span>'; return; }
+  status.innerHTML = 'Verifying with Microsoft Graph...';
+  try {
+    const r = await fetch('/api/byo-token', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({token: tok, source: 'paste'})
+    });
+    const d = await r.json();
+    if (d.ok){
+      status.innerHTML = `<span style="color:#0e7c41">✓ Verified as <b>${escapeHtml(d.user||'')}</b>. Mark-as-Read will now sync live.</span>`;
+      ta.value = '';
+      await checkAuth();
+      toast('Token saved — live sync enabled', 'success');
+      // Auto-switch to backend mode so the user sees the change
+      if (markMode !== 'backend'){
+        document.querySelector('input[name=markmode][value=backend]').click();
+      }
+    } else {
+      status.innerHTML = `<span style="color:var(--high)">${escapeHtml(d.error||'Failed')}${d.body? ' — '+escapeHtml(d.body):''}</span>`;
+    }
+  } catch (e){
+    status.innerHTML = `<span style="color:var(--high)">Network error: ${escapeHtml(String(e))}</span>`;
+  }
+});
+document.getElementById('byo-clear-btn').addEventListener('click', async ()=>{
+  await fetch('/api/byo-token', {method:'DELETE'});
+  document.getElementById('byo-status').innerHTML = 'Cleared.';
+  document.getElementById('byo-token-input').value = '';
+  await checkAuth();
+  toast('BYO token cleared', 'success');
 });
 
 // ---------- Bulk action bar ----------
